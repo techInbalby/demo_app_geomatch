@@ -101,7 +101,7 @@ Runs the demo on a pre-built synthetic earthquake benchmark (reference + already
 - With the flag set, `tasks.pipeline_run` forces `apply_disaster=False` (DisasterSimulator would damage/rotate twice) and `stage_preprocess` copies the sidecar files into the run's cache dir (`_seed_predamaged_sidecar`).
 - Viewer: Steps 1–3 show the candidates offset and rotated; after Step 4 `alignment.js` swaps the layer for the aligned variant so it snaps onto the index.
 - Stack: `docker compose -p eq_demo -f docker-compose.eq.yml up -d --build` → http://127.0.0.1:5001/demo (own redis, results in `results_demo_eq/`). Remove with `docker compose -p eq_demo -f docker-compose.eq.yml down -v`.
-- Observed on the benchmark: 467 buildings after the surface filter, rotation error ≈ 0.06°, mean residual ≈ 1.2 m, final P = R = F1 = 1.0 (post-alignment spatial re-matching; footprints are unchanged in this scenario, so this does not show robustness to footprint destruction).
+- Observed on the benchmark (all 864 building ids, min 5 surfaces): see the numbers printed by the alignment results card; in a scratch run rotation error ≈ 0.05°, mean residual ≈ 1.4 m, 862 TP / 2 FP / 2 FN (P = R ≈ 0.998). With the default filter (min 10 surfaces) only 467 buildings are processed and the result is P = R = 1.0. Post-alignment spatial re-matching is easy here because footprints are unchanged in this scenario, so it does not show robustness to footprint destruction.
 
 ## Environment variables
 
@@ -116,6 +116,7 @@ Read by `app.py`, `deploy/gunicorn.conf.py`, and `scripts/prebake_cityjson.py`:
 - `DATA_DIR` (default `/app/data` in Docker)
 - `EXTRA_PREBAKE_DIRS` (comma-separated list; default `<repo>/results_demo/cache`)
 - `DEMO_PREDAMAGED` (default unset; `1` = inputs are already damaged/transformed, see "Earthquake benchmark mode"). Must be set on **both** `web` and `worker`.
+- `DEMO_MIN_SURFACES` (default `5`, only read when `DEMO_PREDAMAGED=1`): minimum surfaces per building.
 
 ## Gotchas
 
@@ -126,5 +127,5 @@ Read by `app.py`, `deploy/gunicorn.conf.py`, and `scripts/prebake_cityjson.py`:
 - The first cold pipeline run takes ~1–3 min. `PipelineRunner` polls `/api/pipeline/status` every 500 ms and surfaces `{stage, message, elapsed_s}` so the UI shows a live label, not a static spinner.
 - `anchor_pairs.json` is empty (`n_anchors: 0`) in the default post-align-blocking mode (the 1-NN pool has no geometric score, so nothing passes the 0.8 filter); the anchor count actually used by RANSAC is `alignment_info.json:n_anchor_pairs`. `/api/alignment/anchors` is therefore empty too.
 - The aligner's "translation error" log line is relative to the coordinate origin, so it is dominated by (rotation error × distance from origin) for RD coordinates (~458 km). Judge alignment by rotation error and `mean_residual_m`, not by that line.
-- Preprocessing keeps only buildings with ≥ 10 surfaces (`min_surfaces=10`), so the benchmark's 863 buildings become 467 in both sources.
+- By default preprocessing keeps only buildings with ≥ 10 surfaces (`min_surfaces=10`); everything else is dropped from the pipeline entirely (not featurized, matched or aligned). It also removes the 1-surface LoD0 footprints that share an id with their BuildingPart. With `DEMO_PREDAMAGED=1` the minimum is `DEMO_MIN_SURFACES` (default 5; a closed box has 6) and the solid wins an id collision (`_process_file(..., prefer_larger=True)`). Just lowering the minimum without `prefer_larger` makes feature computation fail (QHull error on flat footprints) and the worker pool hang.
 - `__pycache__/`, `logs/`, and `results_demo/cache/` are runtime artifacts. `results_demo/`, `data/`, `saved_model_files/`, and `*.zip` are gitignored.

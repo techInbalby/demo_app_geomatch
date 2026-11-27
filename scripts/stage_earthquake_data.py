@@ -150,7 +150,8 @@ def main():
     import config_demo  # noqa: F401  (path/flag overrides)
     from preprocess_hague import _process_file
     from alignment import write_cands_cityjson
-    cands = _process_file((0, str(src_a / QUERY_NAME), "cands", 10))
+    # same selection rules as the pipeline in DEMO_PREDAMAGED mode (min 5 surfaces, prefer solids)
+    cands = _process_file((0, str(src_a / QUERY_NAME), "cands", 5, True))
     write_cands_cityjson(cands, sidecar / "damaged_heights_only_cands.json", "EPSG:7415", None)
 
     # Pre-bake viewer variants
