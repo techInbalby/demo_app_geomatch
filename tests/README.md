@@ -1,6 +1,6 @@
 # Tests
 
-Four-layer test suite for the 3dSAGER demo, designed so a future refactor of `app.py` / `demo.js` can be verified end-to-end before merging.
+Four-layer test suite for the demo, designed so a future refactor of `app.py` / `demo.js` can be verified end-to-end before merging.
 
 | Layer | Path | Speed | When it runs |
 |---|---|---|---|

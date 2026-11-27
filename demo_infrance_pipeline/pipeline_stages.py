@@ -142,6 +142,25 @@ def _find_saved_artifact(pattern_substr: str, prefer_large: bool = True) -> str:
 # Stages
 # ---------------------------------------------------------------------------- #
 
+_SIDECAR_FILES = ("disaster_log.json",
+                  "damaged_heights_only_cands.json",
+                  "damaged_heights_only_cands.prebaked.json")
+
+
+def _seed_predamaged_sidecar(cache_dir: Path, cands_path: str) -> None:
+    """For pre-damaged inputs (apply_disaster=False): copy evaluation/viewer
+    helper files from `<cands dir>/../_predamaged_sidecar/` into the cache dir
+    if they are missing. No-op when the sidecar folder does not exist."""
+    import shutil
+    sidecar = Path(cands_path).resolve().parent.parent / "_predamaged_sidecar"
+    if not sidecar.is_dir():
+        return
+    for name in _SIDECAR_FILES:
+        src, dst = sidecar / name, Path(cache_dir) / name
+        if src.exists() and not dst.exists():
+            shutil.copy2(src, dst)
+
+
 def stage_preprocess(cache_dir: Path, cands_path: str, index_path: str,
                      seed: int = DEFAULT_SEED, apply_disaster: bool = True,
                      filter_shared_ids: bool = False, progress_cb=None) -> dict:
@@ -153,6 +172,8 @@ def stage_preprocess(cache_dir: Path, cands_path: str, index_path: str,
     """
     out_path = Path(cache_dir) / "object_dict.joblib"
     heights_only_path = Path(cache_dir) / "damaged_heights_only_cands.json"
+    if not apply_disaster:
+        _seed_predamaged_sidecar(cache_dir, cands_path)
     # Cache hit ONLY if both object_dict.joblib AND the heights-only CityJSON
     # exist. Older caches predate the heights-only writer; treat them as a miss
     # so the file gets generated on the next run.

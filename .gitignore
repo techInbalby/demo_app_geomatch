@@ -45,6 +45,7 @@ logs/*
 data/
 results/
 results_demo/
+results_demo_eq/
 saved_model_files/
 saved_model_files_partition_by_file/
 

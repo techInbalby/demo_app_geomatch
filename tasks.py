@@ -161,6 +161,12 @@ def pipeline_run(self, target_stage, cands_path, index_path, input_hash,
     import pipeline_stages
     import prebake_cityjson
 
+    # Pre-damaged inputs (e.g. the earthquake benchmark): the cands are already
+    # damaged and transformed, so DisasterSimulator must not be applied again.
+    # Off by default -> unchanged behaviour.
+    if os.environ.get('DEMO_PREDAMAGED') == '1':
+        apply_disaster = False
+
     # Mode-dependent threshold default — mirrors inference.py's CLI behaviour.
     if match_threshold is None:
         match_threshold = 0.0 if post_align_blocking else pipeline_stages.DEFAULT_MATCH_THRESHOLD
