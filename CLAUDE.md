@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Flask web app that runs a coordinate-agnostic **entity-resolution inference pipeline live** end-to-end on two locked CityJSON inputs (Source A = candidates, Source B = index), with each UI step driving a Celery task that produces the next pipeline artifact. Step 4 ("Spatial alignment") is a single **Run Alignment** click: RANSAC rigid transform from high-confidence matches, spatial re-matching, then the candidate layer is recoloured and a results card (residual, P/R/F1) is shown. (Older docs/code comments mention four sub-stages 4a–4d; the UI no longer has them, only the `/api/alignment/buildings/colors?stage=4a..4d` route still exists.)
+Flask web app that runs a coordinate-agnostic **entity-resolution inference pipeline live** end-to-end on two locked CityJSON inputs (Source A = candidates, Source B = index), with each UI step driving a Celery task that produces the next pipeline artifact. Step 4 ("Spatial alignment") is a single **Run Alignment** click: RANSAC rigid transform from high-confidence matches, spatial re-matching, then the candidate layer is recoloured and a results card is shown (precision / recall / F1 tiles, then grouped rows: Data = index buildings + candidates, Matches = true / false / missed + collapsed rows, Alignment = mean residual, anchors, cutoff). (Older docs/code comments mention four sub-stages 4a–4d; the UI no longer has them, only the `/api/alignment/buildings/colors?stage=4a..4d` route still exists.)
 
 The frontend uses CesiumJS (main 3D viewer) and Three.js (side-by-side building comparison), loaded via CDN — there is no JS build pipeline.
 
@@ -83,7 +83,7 @@ Step 4 (Alignment) → align + save + prebake       (≈seconds)
   - `modules/` — preprocess, properties, blocking, classify, RigidAligner, DisasterSimulator. `alignment.write_cands_cityjson` is the public CityJSON serializer.
   - `saved_models/` — committed; small XGBoost + BKAFI artifacts (~1 MB).
 - `static/js/pipeline_runner.js` — generic Celery-task poller (`PipelineRunner.start(stage, {onProgress, onComplete, onError})`).
-- `static/js/alignment.js` — Step 4 controller (`AlignmentStep.run / reset / reapplyColors`). One click runs the `alignment` stage, then fetches `/api/alignment/buildings/colors?stage=4d`, recolours the Source A layer and renders the results card. When `/api/alignment/status` reports `predamaged`, it first swaps the Source A layer for the aligned variant (`cityjson?stage=aligned`).
+- `static/js/alignment.js` — Step 4 controller (`AlignmentStep.run / reset / reapplyColors`). One click runs the `alignment` stage, then fetches `/api/alignment/buildings/colors?stage=4d`, recolours the Source A layer and renders the results card (`_renderSummary`; counts come from `/api/alignment/matches/summary`, which adds `n_candidates` to the metrics file). When `/api/alignment/status` reports `predamaged`, it first swaps the Source A layer for the aligned variant (`cityjson?stage=aligned`).
 - `static/js/demo.js` — main frontend controller (~3800 lines, refactor candidate). Calls `PipelineRunner` from each step button. Source A is always loaded from `/api/alignment/cityjson?stage=damaged_heights`.
 - `tests/` — pytest suite (unit / api / integration / ui); `scripts/run-tests.sh`, `scripts/run-ui-tests.sh`.
 - `static/js/cesium-cityjson-viewer.js`, `static/js/three-building-viewer.js` — the two 3D viewers.
@@ -107,9 +107,22 @@ This IS the demo now: it runs on a pre-built synthetic earthquake benchmark (ref
 - Comparison window fixes: `/api/building/find-file/<id>?source=A|B` restricts the lookup (both files can hold the same id; index pairs come from Source B); `/api/building/single` prefers the 3D solid over the flat LoD0 parent. Redis caches `building:*` and `find-file:*` for hours - clear them after changing such routes.
 - Observed numbers depend on the staged data. Plain benchmark (all 864 building ids, min 5 surfaces): rotation error about 0.05 degrees, mean residual about 1.4 m, 862 TP / 2 FP / 2 FN (P = R about 0.998). Damage in that data is not only vertical: 606 of 864 buildings have a footprint that differs by more than 2% (223 by more than 10%); intact anchors are unchanged. With the extra collapse + merged rows + one-to-many (680 candidates): 864 TP / 9 FP / 0 FN, mean residual about 1.5 m (read the exact values off the alignment results card).
 
+## Step navigation and pairs window (desktop + phone)
+
+- Desktop sidebar has **Run all steps** (`#run-all-btn`); each step button works without ticking a layer first.
+- Building card and the "Find the Best Match" pairs window show a uniform 4-chip strip (1 Features · 2 Blocking · 3 Classifier · 4 Alignment). Clicking a chip runs that step from the window (`runStepFromWindow` in `demo.js`): it waits for fresh scores, then rebuilds the comparison **in place** (no close/reopen). The reveal button runs Step 3 first when needed ("Run Step 3 & reveal").
+- `buildingBkafiCache` is dropped whenever the `[step2, step3, step4]` completion signature changes, so the pairs table never shows stale 0% scores.
+
 ## Phone UI
 
 `static/js/mobile-viewer-tools.js` adds, in the header of the slide-up "3D Viewer" panel: **Run all** (clicks Steps 1-4 one after another) and **Layers** (load/unload + the transparency toggle for each layer). The progress pill (`#loading-overlay`) is a small non-blocking capsule over the map. "Show Matches on Map" re-opens the map panel on phones. CSS is at the end of `static/css/demo.css`.
+
+## Deploy
+
+- Production = this checkout, `docker compose up -d --build` (the site is public; the machine is VPN-only, so deploys are pull-based, never pushed in).
+- `scripts/install_deploy_hook.sh` installs a `post-merge` git hook (lives in `.git/hooks`, not versioned: re-run it in a fresh checkout). After a merge/pull that lands on `main` it runs `scripts/deploy_local.sh` in the background (rebuild, wait for `/health`, log to `logs/deploy.log`; no automatic rollback). Merges done on github.com do not trigger it; use `scripts/auto_deploy.sh` (fetch, ff-only, rebuild, health check, rollback on failure) or a self-hosted runner for that.
+- The `worker` service overrides the image HEALTHCHECK (which probes the web port) with `celery inspect ping`; before that it showed "unhealthy" although it worked.
+- GitHub repo: `techInbalby/demo_app_geomatch` (renamed from `demo_app_pdm_3dSAGER`; old URLs redirect). Branches other than `main` are merged and deleted; `feature/registration-crs-alignment` (2 commits from April, not merged) is kept.
 
 ## Environment variables
 

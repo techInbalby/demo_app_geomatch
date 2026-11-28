@@ -11,7 +11,7 @@ Interactive web demo of a **coordinate-agnostic entity-resolution pipeline for 3
 | 1. Geometric featurization | Per-building geometric features (volume, compactness, aligned bounding box, …) | candidates turn orange |
 | 2. Geometric blocking | BKAFI nearest-neighbour search shortlists *K* index buildings per candidate (K is adjustable) | buildings with candidates turn yellow |
 | 3. Match classification | A trained XGBoost classifier scores each shortlisted pair | green = true match, red = false positive, grey = no match |
-| 4. Spatial alignment | RANSAC rigid transform from high-confidence matches, then spatial re-matching within a distance cutoff (adjustable) | candidate layer is aligned onto the index; results card shows mean residual, P / R / F1 |
+| 4. Spatial alignment | RANSAC rigid transform from high-confidence matches, then spatial re-matching within a distance cutoff (adjustable) | candidate layer is aligned onto the index; results card shows precision / recall / F1, index and candidate counts, true / false / missed matches and mean residual |
 
 Clicking a building opens its properties and a side-by-side Three.js comparison with its candidate pairs.
 
