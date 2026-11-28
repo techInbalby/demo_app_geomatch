@@ -715,6 +715,7 @@ function loadDataFiles() {
                 A: data.source_a || [],
                 B: data.source_b || []
             };
+            refreshStep1Enabled();   // the candidates file is known now: Step 1 can be clicked without ticking the layer
 
             renderFileList('A', data.source_a);
             renderFileList('B', data.source_b);
@@ -1579,83 +1580,112 @@ function renderComparisonActionBar(candidateBuildingId) {
     bar.className = 'cmp-actions';
     bar.innerHTML =
         '<button type="button" class="cmp-act" data-act="details">← Building details</button>' +
-        '<button type="button" class="cmp-act" data-act="map">⌖ Show on map</button>' +
-        '<span id="cmp-run-step4"></span>';
+        '<button type="button" class="cmp-act" data-act="map">⌖ Show on map</button>';
     bar.querySelector('[data-act="details"]').addEventListener('click', backToBuildingDetails);
     bar.querySelector('[data-act="map"]').addEventListener('click', () => centerMapOnBuilding(candidateBuildingId));
     const header = win.querySelector('.comparison-header');
     if (header) header.insertAdjacentElement('afterend', bar);
 }
 
-// ── "Run Step 4" from the building-details and pair-comparison windows ───────
-// Steps 1-3 can be inspected there; this lets the user also run Step 4 (alignment) without leaving the window,
-// and then refreshes the window so it shows the aligned results.
-function renderRunStep4Buttons() {
-    // Same behaviour as the other steps: runnable once Steps 1-3 are done, then locked as "completed".
+// ── Pipeline steps inside the building-details card and the pair comparison ───────
+// One strip of four chips (1 Features, 2 Blocking, 3 Classifier, 4 Alignment) in a fixed place in both windows.
+// The next step is clickable, finished steps are green and locked, later ones are greyed out - exactly like the
+// sidebar. Clicking a chip clicks the matching sidebar step, then the open windows are refreshed.
+const _STEP_CHIPS = ['Features', 'Blocking', 'Classifier', 'Alignment'];
+let _stepRunning = 0;
+
+function _stepsDone() {
     const ps = window.pipelineState || {};
-    const ready = !!ps.step3Completed;
-    const done  = !!ps.step4Completed;
-    const label = done ? '✓ Step 4 completed' : '▶ Run Step 4';
-    const note  = done ? 'Step 4 is done' : (ready ? 'Aligns the layers and finds the final matches' : 'Complete Steps 1-3 first');
-    const enabled = ready && !done;
-    // comparison window: the button lives inside the action bar's placeholder span
-    const slot = document.getElementById('cmp-run-step4');
-    if (slot) {
-        slot.innerHTML = '<button type="button" class="cmp-act cmp-act-run run-step4-btn"></button>';
-        const b = slot.querySelector('button');
-        b.textContent = label;
-        b.title = note;
-        b.disabled = !enabled;
-        if (done) b.classList.add('cmp-act-done');
-        b.addEventListener('click', (e) => runStep4FromWindow(e.currentTarget));
-    }
+    return [!!ps.step1Completed, !!ps.step2Completed, !!ps.step3Completed, !!ps.step4Completed];
+}
+
+function _fillStepsStrip(host) {
+    host.innerHTML = '';
+    const done = _stepsDone();
+    const next = done.findIndex(d => !d);          // -1 when everything is done
+    _STEP_CHIPS.forEach((label, i) => {
+        const n = i + 1;
+        const b = document.createElement('button');
+        b.type = 'button';
+        const isDone = done[i], isNext = (i === next), isRunning = (_stepRunning === n);
+        b.className = 'step-chip ' + (isRunning ? 'running' : isDone ? 'done' : isNext ? 'next' : 'blocked');
+        b.textContent = (isRunning ? '… ' : isDone ? '✓ ' : '') + n + ' ' + label;
+        b.disabled = isDone || !isNext || _stepRunning > 0;
+        b.title = isDone ? 'Step ' + n + ' is done'
+                : isNext ? 'Run Step ' + n + ' (' + label + ')'
+                : 'Complete the previous steps first';
+        b.addEventListener('click', () => runStepFromWindow(n));
+        host.appendChild(b);
+    });
+}
+
+function renderRunStep4Buttons() {
     // building-details card
-    const old = document.getElementById('props-run-step4');
-    if (old) old.remove();
-    const anchor = document.querySelector('#building-properties-window .properties-actions');
-    if (anchor) {
-        const row = document.createElement('div');
-        row.id = 'props-run-step4';
-        row.className = 'run-step4-row';
-        row.innerHTML = '<button type="button" class="action-btn run-step4-btn"></button><div class="run-step4-note"></div>';
-        const btn = row.querySelector('button');
-        btn.textContent = label;
-        btn.disabled = !enabled;
-        if (done) btn.classList.add('run-step4-done');
-        row.querySelector('.run-step4-note').textContent = note;
-        btn.addEventListener('click', (e) => runStep4FromWindow(e.currentTarget));
-        anchor.insertAdjacentElement('afterend', row);
+    const props = document.getElementById('building-properties-window');
+    if (props) {
+        let host = document.getElementById('props-steps');
+        if (!host) {
+            const anchor = props.querySelector('.properties-actions');
+            if (anchor) {
+                host = document.createElement('div');
+                host.id = 'props-steps';
+                host.className = 'steps-strip';
+                anchor.insertAdjacentElement('afterend', host);
+            }
+        }
+        if (host) _fillStepsStrip(host);
+    }
+    // pair comparison (inside the action bar)
+    const bar = document.getElementById('cmp-actions');
+    if (bar) {
+        let host = document.getElementById('cmp-steps');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'cmp-steps';
+            host.className = 'steps-strip steps-strip-bar';
+            bar.appendChild(host);
+        }
+        _fillStepsStrip(host);
     }
 }
 
-function runStep4FromWindow(btn) {
-    if (!window.AlignmentStep || typeof window.AlignmentStep.run !== 'function') return;
+function runStepFromWindow(n, after) {
+    if (_stepRunning) return;
+    const sidebarBtn = document.getElementById('step-btn-' + n);
+    if (!sidebarBtn || sidebarBtn.disabled) return;
     const cmp = document.getElementById('bkafi-comparison-window');
     const comparisonWasOpen = !!(cmp && cmp.style.display !== 'none' && cmp.style.display !== '');
-    if (btn && btn.disabled) return;
-    document.querySelectorAll('.run-step4-btn').forEach(b => { b.disabled = true; b.textContent = 'Running Step 4…'; });
-    const done = () => {
-        window.removeEventListener('alignment:done', done);
-        window.removeEventListener('alignment:failed', failed);
-        // re-render the details window with the aligned data
+    _stepRunning = n;
+    renderRunStep4Buttons();
+    const flag = ['', 'step1Completed', 'step2Completed', 'step3Completed', 'step4Completed'][n];
+    const finish = () => {
+        _stepRunning = 0;
+        // refresh what is open so it shows the new results
         if (selectedBuildingId && selectedBuildingData) {
             showBuildingProperties(selectedBuildingId, selectedBuildingData, window._lastPropsOptions || {});
         }
-        // and re-open the pair comparison on the Step 4 view if it was open
-        if (comparisonWasOpen) {
+        if (comparisonWasOpen && n >= 2) {
             closeBkafiComparisonWindow();
             setTimeout(() => { const b = document.getElementById('tutorial-view-pairs-btn'); if (b) b.click(); }, 350);
         }
-    };
-    const failed = () => {
-        window.removeEventListener('alignment:done', done);
-        window.removeEventListener('alignment:failed', failed);
+        if (typeof after === 'function') setTimeout(after, 2500);
         renderRunStep4Buttons();
     };
-    window.addEventListener('alignment:done', done);
-    window.addEventListener('alignment:failed', failed);
-    window.AlignmentStep.run();
+    sidebarBtn.click();
+    const t0 = Date.now();
+    const poll = setInterval(() => {
+        const ps = window.pipelineState || {};
+        if (ps[flag]) {
+            clearInterval(poll);
+            setTimeout(finish, 500);
+        } else if (Date.now() - t0 > 10 * 60 * 1000) {
+            clearInterval(poll);
+            _stepRunning = 0;
+            renderRunStep4Buttons();
+        }
+    }, 700);
 }
+window.runStepFromWindow = runStepFromWindow;
 
 function showBuildingProperties(buildingId, cityObject, options) {
     options = options || {};
@@ -1743,7 +1773,8 @@ function showBuildingProperties(buildingId, cityObject, options) {
     
     // Show the window
     propsWindow.style.display = 'block';
-    renderRunStep4Buttons();           // "Run Step 4" when Steps 1-3 are done but Step 4 is not
+    ['calc-features-btn','run-bkafi-btn'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
+    renderRunStep4Buttons();           // the four step chips (same strip as in the pair comparison)
     (function addCenterBtn() {
         const act = propsWindow.querySelector('.properties-actions');
         const prev = document.getElementById('props-center-map');
@@ -2828,10 +2859,21 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs, opts) {
         revealBtn.id = 'reveal-answer-btn';
         revealBtn.className = 'reveal-answer-btn';
         revealBtn.style.cssText = 'margin:0;';
-        revealBtn.textContent = "Reveal Model's Answer";
+        revealBtn.textContent = (window.pipelineState || {}).step3Completed ? "Reveal Model's Answer" : "Run Step 3 & reveal";
         revealBtn.disabled = true;
         revealBtn.addEventListener('click', () => {
             hideBeacon();
+            if (!(window.pipelineState || {}).step3Completed) {
+                // the classifier has not run yet: run Step 3 first, then reveal
+                runStepFromWindow(3, () => {
+                    const cw = document.getElementById('bkafi-comparison-window');
+                    if (!cw) return;
+                    showClassifierResultsInComparisonWindow(
+                        cw.getAttribute('data-candidate-id'),
+                        JSON.parse(cw.getAttribute('data-pairs') || '[]'), null);
+                });
+                return;
+            }
             const sp = JSON.parse(comparisonWindow.getAttribute('data-pairs') || '[]');
             showClassifierResultsInComparisonWindow(
                 comparisonWindow.getAttribute('data-candidate-id'), sp, userGuess
@@ -3695,6 +3737,7 @@ function viewResults() {
 // Update pipeline UI with status indicators and step accent colors (orange = step 1, yellow = step 2 when relevant)
 function updatePipelineUI() {
     refreshStep1Enabled();
+    if (typeof renderRunStep4Buttons === 'function') renderRunStep4Buttons();
     // Step 1: orange when current (not completed), green when completed
     const step1El = document.getElementById('step-1');
     const step1Status = step1El ? step1El.querySelector('.step-status') : null;
