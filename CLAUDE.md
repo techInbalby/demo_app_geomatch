@@ -120,7 +120,7 @@ This IS the demo now: it runs on a pre-built synthetic earthquake benchmark (ref
 ## Deploy
 
 - Production = this checkout, `docker compose up -d --build` (the site is public; the machine is VPN-only, so deploys are pull-based, never pushed in).
-- `scripts/install_deploy_hook.sh` installs a `post-merge` git hook (lives in `.git/hooks`, not versioned: re-run it in a fresh checkout). After a merge/pull that lands on `main` it runs `scripts/deploy_local.sh` in the background (rebuild, wait for `/health`, log to `logs/deploy.log`; no automatic rollback). Merges done on github.com do not trigger it; use `scripts/auto_deploy.sh` (fetch, ff-only, rebuild, health check, rollback on failure) or a self-hosted runner for that.
+- `scripts/install_deploy_hook.sh` installs a `post-merge` git hook (lives in `.git/hooks`, not versioned: re-run it in a fresh checkout). After a merge/pull that lands on `main` it runs `scripts/deploy_local.sh` in the background (rebuild, wait for `/health`, log to `.deploy.log`; no automatic rollback). Merges done on github.com do not trigger it; use `scripts/auto_deploy.sh` (fetch, ff-only, rebuild, health check, rollback on failure) or a self-hosted runner for that.
 - The `worker` service overrides the image HEALTHCHECK (which probes the web port) with `celery inspect ping`; before that it showed "unhealthy" although it worked.
 - GitHub repo: `techInbalby/demo_app_geomatch` (renamed from `demo_app_pdm_3dSAGER`; old URLs redirect). Branches other than `main` are merged and deleted; `feature/registration-crs-alignment` (2 commits from April, not merged) is kept.
 
