@@ -1665,7 +1665,12 @@ function runStepFromWindow(n, after) {
             showBuildingProperties(selectedBuildingId, selectedBuildingData, window._lastPropsOptions || {});
         }
         if (comparisonWasOpen && n >= 2) {
-            closeBkafiComparisonWindow();
+            // rebuild the content in place: window stays open, no close/reopen flash
+            cleanupComparisonViewers();
+            ['comparison-viewer-candidate', 'comparison-pairs-viewers', 'classifier-results'].forEach(id => {
+                const el = document.getElementById(id); if (el) el.innerHTML = '';
+            });
+            const cs = document.getElementById('comparison-classifier-section'); if (cs) cs.style.display = 'none';
             // wait until the refreshed card holds the new scores, then reopen the pairs
             const t1 = Date.now();
             const wait = setInterval(() => {
