@@ -53,13 +53,13 @@ def test_data_files_includes_filename_path_size(client):
 def test_data_files_source_a_is_the_locked_cands(client):
     resp = client.get('/api/data/files')
     a = resp.get_json()['source_a'][0]
-    assert a['filename'] == '10-248-580.city.json'
+    assert a['filename'] == 'query-local-collapsed.city.json'
 
 
 def test_data_files_source_b_is_the_locked_index(client):
     resp = client.get('/api/data/files')
     b = resp.get_json()['source_b'][0]
-    assert 'TheHague3D_Batch_07_Loosduinen' in b['filename']
+    assert b['filename'] == 'reference-lod22.city.json'
 
 
 # ---------------------------------------------------------------------------

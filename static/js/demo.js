@@ -966,12 +966,34 @@ function toggleLayerDimmed(filePath) {
 window.toggleLayerVisible = toggleLayerVisible;
 window.toggleLayerDimmed = toggleLayerDimmed;
 
+// There is exactly one candidates file, so the user should not have to find and tick its checkbox first:
+// Step 1 stays clickable, and clicking it loads the candidates layer by itself.
+function _candidatesFilePath() {
+    if (selectedFile) return selectedFile;
+    const a = (allAvailableFiles && allAvailableFiles.A) || [];
+    return a.length ? a[0].path : null;
+}
+
+function ensureCandidatesLayerLoaded() {
+    if (selectedFile) return true;
+    const path = _candidatesFilePath();
+    if (!path) return false;
+    toggleLayer(path, 'A', true);          // loads the layer and selects it as the pipeline file
+    return !!selectedFile;
+}
+
+function refreshStep1Enabled() {
+    const btn = document.getElementById('step-btn-1');
+    if (!btn || pipelineState.step1Completed) return;
+    if (/Calculate/i.test(btn.textContent || '')) btn.disabled = !_candidatesFilePath();
+}
+
 function setPipelineFile(filePath) {
     selectedFile = filePath;
     buildingStatusCache = null;
     _cachedOptimizedStatusMap = null;
     const btn = document.getElementById('step-btn-1');
-    if (btn) btn.disabled = !filePath;
+    if (btn) btn.disabled = !(filePath || _candidatesFilePath());
     if (!filePath) {
         resetPipelineState();
         updatePipelineUI();
@@ -1518,34 +1540,99 @@ function loadFileInViewer(filePath) {
 
 // Show building properties window
 // options.sources = [{ filePath, source: 'A'|'B', name }] when building exists in multiple layers
+// ── Navigation between the map, the building-details card and the pair comparison ──
+// Show the map centred on one building (closes the details / comparison windows; on a phone it also re-opens the map panel).
+function centerMapOnBuilding(buildingId) {
+    if (typeof closeBkafiComparisonWindow === 'function') {
+        window._keepBuildingMarkers = false;
+        closeBkafiComparisonWindow();
+    }
+    closeBuildingProperties();
+    const onPhone = typeof isMobileView === 'function' && isMobileView();
+    if (onPhone) openMobilePanel('viewer-section', '3D Viewer');
+    const go = () => {
+        const v = window.viewer;
+        if (!v || !v.viewer) return;
+        const e = v.findEntityByBuildingId(buildingId);
+        if (e) v.viewer.flyTo(e, { offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 180), duration: 1.4 });
+    };
+    if (onPhone) setTimeout(go, 400); else go();
+}
+window.centerMapOnBuilding = centerMapOnBuilding;
+
+// Back from the pair comparison to the building-details card.
+function backToBuildingDetails() {
+    const id = selectedBuildingId, data = selectedBuildingData, opts = window._lastPropsOptions || {};
+    closeBkafiComparisonWindow();
+    if (id && data) showBuildingProperties(id, data, opts);
+}
+window.backToBuildingDetails = backToBuildingDetails;
+
+// Action bar at the top of the pair comparison: always visible, so there is a way out in every direction.
+function renderComparisonActionBar(candidateBuildingId) {
+    const win = document.getElementById('bkafi-comparison-window');
+    if (!win) return;
+    const old = document.getElementById('cmp-actions');
+    if (old) old.remove();
+    const bar = document.createElement('div');
+    bar.id = 'cmp-actions';
+    bar.className = 'cmp-actions';
+    bar.innerHTML =
+        '<button type="button" class="cmp-act" data-act="details">← Building details</button>' +
+        '<button type="button" class="cmp-act" data-act="map">⌖ Show on map</button>' +
+        '<span id="cmp-run-step4"></span>';
+    bar.querySelector('[data-act="details"]').addEventListener('click', backToBuildingDetails);
+    bar.querySelector('[data-act="map"]').addEventListener('click', () => centerMapOnBuilding(candidateBuildingId));
+    const header = win.querySelector('.comparison-header');
+    if (header) header.insertAdjacentElement('afterend', bar);
+}
+
 // ── "Run Step 4" from the building-details and pair-comparison windows ───────
 // Steps 1-3 can be inspected there; this lets the user also run Step 4 (alignment) without leaving the window,
 // and then refreshes the window so it shows the aligned results.
 function renderRunStep4Buttons() {
+    // Same behaviour as the other steps: runnable once Steps 1-3 are done, then locked as "completed".
     const ps = window.pipelineState || {};
-    const need = !!(ps.step3Completed && !ps.step4Completed);
-    const spots = [
-        ['props-run-step4', document.querySelector('#building-properties-window .properties-actions')],
-        ['cmp-run-step4',   document.querySelector('#bkafi-comparison-window .comparison-pairs-container .viewer-label')],
-    ];
-    spots.forEach(([id, anchor]) => {
-        const old = document.getElementById(id);
-        if (old) old.remove();
-        if (!need || !anchor) return;
+    const ready = !!ps.step3Completed;
+    const done  = !!ps.step4Completed;
+    const label = done ? '✓ Step 4 completed' : '▶ Run Step 4';
+    const note  = done ? 'Step 4 is done' : (ready ? 'Aligns the layers and finds the final matches' : 'Complete Steps 1-3 first');
+    const enabled = ready && !done;
+    // comparison window: the button lives inside the action bar's placeholder span
+    const slot = document.getElementById('cmp-run-step4');
+    if (slot) {
+        slot.innerHTML = '<button type="button" class="cmp-act cmp-act-run run-step4-btn"></button>';
+        const b = slot.querySelector('button');
+        b.textContent = label;
+        b.title = note;
+        b.disabled = !enabled;
+        if (done) b.classList.add('cmp-act-done');
+        b.addEventListener('click', (e) => runStep4FromWindow(e.currentTarget));
+    }
+    // building-details card
+    const old = document.getElementById('props-run-step4');
+    if (old) old.remove();
+    const anchor = document.querySelector('#building-properties-window .properties-actions');
+    if (anchor) {
         const row = document.createElement('div');
-        row.id = id;
+        row.id = 'props-run-step4';
         row.className = 'run-step4-row';
-        row.innerHTML = '<button type="button" class="action-btn run-step4-btn">▶ Run Step 4 (alignment)</button>' +
-                        '<div class="run-step4-note">Aligns the layers and finds the final matches</div>';
-        row.querySelector('button').addEventListener('click', (e) => runStep4FromWindow(e.currentTarget));
+        row.innerHTML = '<button type="button" class="action-btn run-step4-btn"></button><div class="run-step4-note"></div>';
+        const btn = row.querySelector('button');
+        btn.textContent = label;
+        btn.disabled = !enabled;
+        if (done) btn.classList.add('run-step4-done');
+        row.querySelector('.run-step4-note').textContent = note;
+        btn.addEventListener('click', (e) => runStep4FromWindow(e.currentTarget));
         anchor.insertAdjacentElement('afterend', row);
-    });
+    }
 }
 
 function runStep4FromWindow(btn) {
     if (!window.AlignmentStep || typeof window.AlignmentStep.run !== 'function') return;
     const cmp = document.getElementById('bkafi-comparison-window');
     const comparisonWasOpen = !!(cmp && cmp.style.display !== 'none' && cmp.style.display !== '');
+    if (btn && btn.disabled) return;
     document.querySelectorAll('.run-step4-btn').forEach(b => { b.disabled = true; b.textContent = 'Running Step 4…'; });
     const done = () => {
         window.removeEventListener('alignment:done', done);
@@ -1657,6 +1744,19 @@ function showBuildingProperties(buildingId, cityObject, options) {
     // Show the window
     propsWindow.style.display = 'block';
     renderRunStep4Buttons();           // "Run Step 4" when Steps 1-3 are done but Step 4 is not
+    (function addCenterBtn() {
+        const act = propsWindow.querySelector('.properties-actions');
+        const prev = document.getElementById('props-center-map');
+        if (prev) prev.remove();
+        if (!act) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'props-center-map';
+        b.className = 'action-btn props-center-btn';
+        b.textContent = '⌖ Show on map';
+        b.addEventListener('click', () => centerMapOnBuilding(buildingId));
+        act.appendChild(b);
+    })();
     
     // Add overlay
     let overlay = document.getElementById('properties-overlay');
@@ -1788,6 +1888,7 @@ function closeBuildingProperties() {
 
 // Calculate geometric features (Step 1) - for all buildings
 function calculateGeometricFeatures() {
+    if (!selectedFile) ensureCandidatesLayerLoaded();
     if (!selectedFile) {
         alert('Please select a candidates file first.');
         return;
@@ -2449,7 +2550,9 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs, opts) {
         if (ids(opts.sets.post) === ids(opts.sets.blocking)) return;      // nothing different to show
         const row = document.createElement('div');
         row.id = 'pairs-variant-toggle';
-        row.className = 'pairs-variant-toggle';
+        // same class as the candidate's "Geometry:" row, so both 3D viewers start at the same height
+        row.className = 'cand-geom-toggle pairs-variant-toggle';
+        row.innerHTML = '<span class="cand-geom-label">Pairs:</span>';
         [['post', 'After Step 4'], ['blocking', 'Step 2 blocking']].forEach(([key, text]) => {
             const b = document.createElement('button');
             b.type = 'button';
@@ -2464,7 +2567,8 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs, opts) {
         label.insertAdjacentElement('afterend', row);
     })();
 
-    renderRunStep4Buttons();           // same button inside the pair comparison (before Step 4 only)
+    renderComparisonActionBar(candidateBuildingId);   // back to details / show on map / run Step 4
+    renderRunStep4Buttons();
     comparisonWindow._pairSets = (opts && opts.sets) || null;
     comparisonWindow.setAttribute('data-candidate-id', candidateBuildingId);
     comparisonWindow.setAttribute('data-pairs', JSON.stringify(pairs));
@@ -2541,7 +2645,8 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs, opts) {
             // Mirror the toggle's vertical footprint on the right column so the
             // two 3D viewers start at the same Y. The spacer copies the toggle
             // row's margin so spacing matches exactly.
-            if (pairsViewersEl && pairsViewersEl.parentNode) {
+            // (when the pairs toggle is shown it already fills this slot on the right, so no spacer is needed)
+            if (pairsViewersEl && pairsViewersEl.parentNode && !document.getElementById('pairs-variant-toggle')) {
                 const spacer = document.createElement('div');
                 spacer.id = 'cand-geom-toggle-spacer';
                 spacer.className = 'cand-geom-toggle';
@@ -3589,6 +3694,7 @@ function viewResults() {
 
 // Update pipeline UI with status indicators and step accent colors (orange = step 1, yellow = step 2 when relevant)
 function updatePipelineUI() {
+    refreshStep1Enabled();
     // Step 1: orange when current (not completed), green when completed
     const step1El = document.getElementById('step-1');
     const step1Status = step1El ? step1El.querySelector('.step-status') : null;
@@ -3654,15 +3760,15 @@ function updatePipelineUI() {
 // dead end.
 function _updateStepTooltips() {
     const ps = pipelineState || {};
-    const aLayerOn = !!selectedFile;   // Source A loaded → step-btn-1 enabled
+    const aLayerOn = !!_candidatesFilePath();   // candidates file available → step-btn-1 enabled (it loads the layer itself)
 
     const specs = [
         {
             id: 'step-btn-1',
             done: ps.step1Completed,
             doneTip: 'Geometric features computed. Click Step 2 next.',
-            readyTip: 'Compute geometric features for all candidate buildings.',
-            blockedTip: 'Toggle the Candidates (A) layer on first (checkbox in the Layers panel).',
+            readyTip: 'Compute geometric features for all candidate buildings (loads the candidates layer if needed).',
+            blockedTip: 'The candidates file is not available.',
             blocked: !aLayerOn,
         },
         {

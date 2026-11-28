@@ -28,6 +28,22 @@ from building_api import building_api_bp
 from status_api import status_api_bp
 
 app = Flask(__name__)
+
+# Cache-busting for our own static files: append ?v=<newest mtime> so a browser (notably phones) never keeps
+# serving an old demo.js / demo.css after a redeploy.
+def _static_version():
+    try:
+        root = Path(__file__).parent / 'static'
+        return str(int(max(f.stat().st_mtime for f in root.rglob('*') if f.is_file() and f.suffix in ('.js', '.css'))))
+    except Exception:
+        return '0'
+
+_STATIC_V = _static_version()
+
+@app.url_defaults
+def _add_static_version(endpoint, values):
+    if endpoint == 'static' and 'v' not in values:
+        values['v'] = _STATIC_V
 # Enable compression for all responses (gzip)
 Compress(app)
 app.register_blueprint(pipeline_bp, url_prefix='/api/pipeline')

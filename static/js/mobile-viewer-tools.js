@@ -86,6 +86,59 @@
       running = false;
       const b = $('mvt-run-btn');
       if (b && b.textContent.indexOf('Done') !== 0) b.disabled = false;
+      refreshStepBtn();
+    }
+  }
+
+  // ── Step-by-step: run only the NEXT pending step, so the map can be watched after each one ──
+  const STEP_NAMES = ['', 'Features', 'Blocking', 'Matching', 'Alignment'];
+
+  function nextStepNumber() {
+    for (let n = 1; n <= 4; n++) if (!stepDone(n)) return n;
+    return null;
+  }
+
+  function refreshStepBtn() {
+    const b = $('mvt-step-btn');
+    if (!b) return;
+    const n = nextStepNumber();
+    if (running || b.dataset.busy === '1') return;
+    if (n === null) { b.textContent = 'All steps done ✓'; b.disabled = true; return; }
+    b.textContent = '▶ Step ' + n + ': ' + STEP_NAMES[n];
+    b.disabled = !stepReady(n) && n !== 1;
+  }
+
+  async function runNextStep() {
+    if (running) return;
+    const b = $('mvt-step-btn');
+    const n = nextStepNumber();
+    if (n === null || !b) return;
+    running = true;
+    b.dataset.busy = '1';
+    b.disabled = true;
+    b.textContent = 'Step ' + n + '…';
+    const run = $('mvt-run-btn');
+    if (run) run.disabled = true;
+    try {
+      if (n === 1) {                       // the first step needs both layers on the map
+        allLayerFiles().forEach((f) => {
+          if (!isLoaded(f.path) && typeof toggleLayer === 'function') toggleLayer(f.path, f.source, true);
+        });
+      }
+      const ok = await waitFor(() => stepReady(n), 60000);
+      if (!ok) throw new Error('Step ' + n + ' is not available yet');
+      $('step-btn-' + n).click();
+      const finished = await waitFor(() => stepDone(n) || (n < 4 && stepReady(n + 1)), 10 * 60 * 1000);
+      if (!finished) throw new Error('Step ' + n + ' did not finish');
+      await sleep(400);
+    } catch (e) {
+      console.error('[mobile-viewer-tools]', e);
+      alert('Step stopped: ' + (e.message || e));
+    } finally {
+      running = false;
+      b.dataset.busy = '';
+      if (run) run.disabled = false;
+      refreshStepBtn();
     }
   }
 
@@ -182,7 +235,15 @@
     menu.className = 'mvt-layer-menu';
     menu.style.display = 'none';
 
-    host.append(run, lay, menu);
+    const stepBtn = document.createElement('button');
+    stepBtn.type = 'button';
+    stepBtn.id = 'mvt-step-btn';
+    stepBtn.className = 'mvt-btn mvt-step';
+    stepBtn.addEventListener('click', runNextStep);
+
+    host.append(run, stepBtn, lay, menu);
+    refreshStepBtn();
+    setInterval(refreshStepBtn, 1500);      // follows steps that were run from other places (pipeline panel, windows)
 
     const src = $('viewer-legend-items');
     if (src && window.MutationObserver) {

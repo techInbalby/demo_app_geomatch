@@ -116,7 +116,7 @@
                         <div class="pipeline-stage-number">4</div>
                         <div class="pipeline-stage-text">
                             <h4>GeoSpatial Alignment</h4>
-                            <p>From the high-confidence matches in step 3, the system recovers the rigid transform between the two datasets' coordinate frames via RANSAC. With the alignment in hand, every candidate is rematched to its nearest neighbour in the index in post-alignment coordinates. This spatial pass recovers matches that geometric similarity alone missed, lifting end-to-end recall well above what the blocking step can deliver on its own.</p>
+                            <p>From the high-confidence matches in step 3, the system recovers the rigid transform between the two datasets' coordinate frames via RANSAC. With the alignment in hand, every candidate is rematched to its nearest neighbour in the index in post-alignment coordinates. This spatial pass recovers matches that geometric similarity alone missed, lifting end-to-end recall well above what the blocking step can deliver on its own. A candidate can also match <strong>several</strong> index buildings: when its aligned footprint covers two or more of them, such as a row of buildings that collapsed into one pile, it is matched to all of them.</p>
                         </div>
                     </div>
                 </div>

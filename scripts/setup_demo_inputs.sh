@@ -7,8 +7,8 @@
 # Idempotent: running multiple times converges to the same state.
 #
 # What it does:
-#   1. Move 10-248-580.city.json (and .prebaked.json) into Source A.
-#   2. Move TheHague3D_Batch_07_Loosduinen_2022-08-08.json (and .prebaked.json) into Source B.
+#   1. Move query-local-collapsed.city.json (and .prebaked.json) into Source A.
+#   2. Move reference-lod22.city.json (and .prebaked.json) into Source B.
 #   3. Archive every other file from Source A / Source B into _archive/<source>/.
 #   4. Delete stale precomputed results (results_demo/demo_inference, data/property_dicts/*).
 #
@@ -38,8 +38,8 @@ SRC_A="$HAGUE_DIR/Source A"
 SRC_B="$HAGUE_DIR/Source B"
 ARCHIVE="$HAGUE_DIR/_archive"
 
-CANDS_BASENAME="10-248-580.city.json"
-INDEX_BASENAME="TheHague3D_Batch_07_Loosduinen_2022-08-08.json"
+CANDS_BASENAME="query-local-collapsed.city.json"
+INDEX_BASENAME="reference-lod22.city.json"
 
 echo "==> setup_demo_inputs.sh"
 echo "    repo root: $REPO_ROOT"

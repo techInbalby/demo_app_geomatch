@@ -24,6 +24,8 @@ services:
       - GUNICORN_WORKERS=4
       - GUNICORN_THREADS=2
       - GUNICORN_TIMEOUT=180
+      - DEMO_PREDAMAGED=1
+      - DEMO_ONE_TO_MANY=1
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:5000/')"]
@@ -39,6 +41,8 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379/0
       - CACHE_TTL_SECONDS=21600
+      - DEMO_PREDAMAGED=1
+      - DEMO_ONE_TO_MANY=1
     volumes:
       - ./results_demo:/app/results_demo
       - ./saved_model_files:/app/saved_model_files

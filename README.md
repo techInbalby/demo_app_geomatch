@@ -58,7 +58,7 @@ python demo_infrance_pipeline/inference.py --stage classify  # stop earlier
 
 ### Earthquake benchmark
 
-The demo can run on a pre-built synthetic earthquake-damage benchmark (already damaged, rotated and anonymised query) in its own docker stack on port 5001, leaving the default demo untouched. An opt-in staging mode can additionally collapse buildings and whole rows (one candidate matching several index buildings in Step 4, `DEMO_ONE_TO_MANY=1`) - this changes the benchmark, so quote its metrics accordingly. See *Earthquake benchmark mode* in `CLAUDE.md`.
+The demo runs on a pre-built synthetic earthquake-damage benchmark (already damaged, rotated and anonymised query), with an optional extra collapse of buildings and whole rows (one candidate matching several index buildings in Step 4). The damage is simulated, not captured from real destruction, so its metrics are not the original benchmark's. One docker stack; the active data is in `data/RawCitiesData/The Hague/`, older datasets in `data/RawCitiesData/_previous_versions/`. See *Earthquake benchmark mode* in `CLAUDE.md`.
 
 ## Project structure
 

@@ -8,7 +8,9 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FLASK_APP=app.py \
-    FLASK_ENV=production
+    FLASK_ENV=production \
+    DEMO_PREDAMAGED=1 \
+    DEMO_ONE_TO_MANY=1
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
