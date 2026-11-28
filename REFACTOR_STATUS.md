@@ -56,7 +56,7 @@ End state: `demo.js` becomes a ~200 LoC shell with shared globals (`pipelineStat
 ## How to resume Phase 2
 
 ```bash
-cd /data/home/sagerdev/demo_app_3dSAGER
+cd <repo>
 git checkout refactor-plan
 git log --oneline -1                # confirm 4efd4b2
 scripts/run-tests.sh -q             # 107 passing

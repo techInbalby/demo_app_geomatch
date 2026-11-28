@@ -119,12 +119,12 @@ This IS the demo now: it runs on a pre-built synthetic earthquake benchmark (ref
 
 ## Deploy
 
-- Production = this checkout, `docker compose up -d --build` (the site is public; the machine is VPN-only, so deploys are pull-based, never pushed in).
+- Production = this checkout, `docker compose up -d --build` (deploys are pull-based: the host pulls from `main`, nothing is pushed to it).
 - `scripts/install_deploy_hook.sh` installs a `post-merge` git hook (lives in `.git/hooks`, not versioned: re-run it in a fresh checkout). After a merge/pull that lands on `main` it runs `scripts/deploy_local.sh` in the background (rebuild, wait for `/health`, log to `.deploy.log`; no automatic rollback). Merges done on github.com do not trigger it; use `scripts/auto_deploy.sh` (fetch, ff-only, rebuild, health check, rollback on failure) or a self-hosted runner for that.
 - The `worker` service overrides the image HEALTHCHECK (which probes the web port) with `celery inspect ping`; before that it showed "unhealthy" although it worked.
 - GitHub repo: `techInbalby/demo_app_geomatch` (renamed from `demo_app_pdm_3dSAGER`; old URLs redirect). Branches other than `main` are merged and deleted; `feature/registration-crs-alignment` (2 commits from April, not merged) is kept.
 
-- **Clean server:** `git clone`, add `.env`, `docker compose up -d --build`, `scripts/install_deploy_hook.sh`. The active dataset (Source A/B + `_predamaged_sidecar` in `data/RawCitiesData/The Hague/`, about 14 MB) is tracked in git; `.prebaked.json` files are created during the image build. Older datasets (`data/RawCitiesData/_previous_versions/`, `data/_eq_original/`) are NOT in git, keep them in the separate data zip. The public Apache vhost (`/etc/httpd/conf.d/65-geomatch-pdm.conf`) and its TLS certificates live on the host, not in the repo.
+- **Clean server:** `git clone`, add `.env`, `docker compose up -d --build`, `scripts/install_deploy_hook.sh`. The active dataset (Source A/B + `_predamaged_sidecar` in `data/RawCitiesData/The Hague/`, about 14 MB) is tracked in git; `.prebaked.json` files are created during the image build. Older datasets (`data/RawCitiesData/_previous_versions/`, `data/_eq_original/`) are NOT in git, keep them in the separate data zip. The host's web-server vhost (reverse proxy to port 5000) and its TLS certificates are host configuration, not part of this repo.
 
 ## Environment variables
 
