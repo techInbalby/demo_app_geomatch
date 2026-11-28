@@ -1660,6 +1660,7 @@ function runStepFromWindow(n, after) {
     const flag = ['', 'step1Completed', 'step2Completed', 'step3Completed', 'step4Completed'][n];
     const finish = () => {
         _stepRunning = 0;
+        buildingBkafiCache = {};
         // refresh what is open so it shows the new results
         if (selectedBuildingId && selectedBuildingData) {
             showBuildingProperties(selectedBuildingId, selectedBuildingData, window._lastPropsOptions || {});
@@ -3762,6 +3763,10 @@ function viewResults() {
 
 // Update pipeline UI with status indicators and step accent colors (orange = step 1, yellow = step 2 when relevant)
 function updatePipelineUI() {
+    // cached Step-2 pairs have no classifier scores: drop them whenever Step 3/4 state changes
+    { const sig = [!!pipelineState.step2Completed, !!pipelineState.step3Completed, !!pipelineState.step4Completed].join();
+      if (window._pairsSig !== undefined && window._pairsSig !== sig) buildingBkafiCache = {};
+      window._pairsSig = sig; }
     refreshStep1Enabled();
     if (typeof renderRunStep4Buttons === 'function') renderRunStep4Buttons();
     // Step 1: orange when current (not completed), green when completed
