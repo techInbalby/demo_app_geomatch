@@ -1919,6 +1919,43 @@ body.mobile-panel-open {
         width: 95vw;
         max-height: 90vh;
     }
+
+    /* Mobile centering/overflow fix: width:100% + padding made the sidebar and
+       its buttons wider than the screen, pushing content off to the right. */
+    .sidebar,
+    .sidebar *,
+    .mobile-panel,
+    .mobile-panel * {
+        box-sizing: border-box;
+    }
+
+    .sidebar-header h2,
+    .sidebar-header,
+    .mobile-panel .viewer-legend-group {
+        text-align: center;
+    }
+
+    .mobile-actions {
+        justify-content: center;
+    }
+
+    .mobile-action-btn {
+        flex: 1 1 calc(50% - 10px);
+        max-width: 100%;
+    }
+
+    /* later desktop rule re-adds margin-left:10px; keep both header buttons aligned */
+    .header-top .tutorial-toggle-btn,
+    .header-top .back-btn {
+        margin: 0;
+    }
+
+    /* layers legend: full width on phones instead of a 260px column */
+    .legend-col {
+        width: 100%;
+        border-right: 0;
+        border-top: 1px solid #e0e0e0;
+    }
 }
 
 /* Loading Overlay */
