@@ -42,7 +42,13 @@ uploads/*
 logs/*
 !logs/.gitkeep
 
-data/
+# Only the active dataset in data/ is tracked (Source A/B + _predamaged_sidecar); older versions and baked files are not.
+/data/*
+!/data/RawCitiesData/
+/data/RawCitiesData/*
+!/data/RawCitiesData/The Hague/
+/data/**/*.prebaked.json
+.DS_Store
 results/
 results_demo/
 results_demo_eq/

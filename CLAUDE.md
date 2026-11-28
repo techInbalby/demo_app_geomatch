@@ -124,6 +124,8 @@ This IS the demo now: it runs on a pre-built synthetic earthquake benchmark (ref
 - The `worker` service overrides the image HEALTHCHECK (which probes the web port) with `celery inspect ping`; before that it showed "unhealthy" although it worked.
 - GitHub repo: `techInbalby/demo_app_geomatch` (renamed from `demo_app_pdm_3dSAGER`; old URLs redirect). Branches other than `main` are merged and deleted; `feature/registration-crs-alignment` (2 commits from April, not merged) is kept.
 
+- **Clean server:** `git clone`, add `.env`, `docker compose up -d --build`, `scripts/install_deploy_hook.sh`. The active dataset (Source A/B + `_predamaged_sidecar` in `data/RawCitiesData/The Hague/`, about 14 MB) is tracked in git; `.prebaked.json` files are created during the image build. Older datasets (`data/RawCitiesData/_previous_versions/`, `data/_eq_original/`) are NOT in git, keep them in the separate data zip. The public Apache vhost (`/etc/httpd/conf.d/65-geomatch-pdm.conf`) and its TLS certificates live on the host, not in the repo.
+
 ## Environment variables
 
 Read by `app.py`, `deploy/gunicorn.conf.py`, and `scripts/prebake_cityjson.py`:
