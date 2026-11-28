@@ -1,0 +1,7 @@
+# Overlay: ALSO publish the earthquake stack on host port 5000 (the main port).
+# Requires the original web container (sager_web_app) to be stopped first.
+# Up:       docker stop sager_web_app && docker compose -p eq_demo -f docker-compose.eq.yml -f docker-compose.eq-mainport.yml up -d
+# Restore:  docker compose -p eq_demo -f docker-compose.eq.yml up -d && docker start sager_web_app
+services:
+  web:
+    ports: ["127.0.0.1:5000:5000"]

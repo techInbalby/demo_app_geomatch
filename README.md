@@ -58,7 +58,7 @@ python demo_infrance_pipeline/inference.py --stage classify  # stop earlier
 
 ### Earthquake benchmark
 
-The demo can run on a pre-built synthetic earthquake-damage benchmark (already damaged, rotated and anonymised query) in its own docker stack on port 5001, leaving the default demo untouched. See *Earthquake benchmark mode* in `CLAUDE.md`.
+The demo can run on a pre-built synthetic earthquake-damage benchmark (already damaged, rotated and anonymised query) in its own docker stack on port 5001, leaving the default demo untouched. An opt-in staging mode can additionally collapse buildings and whole rows (one candidate matching several index buildings in Step 4, `DEMO_ONE_TO_MANY=1`) - this changes the benchmark, so quote its metrics accordingly. See *Earthquake benchmark mode* in `CLAUDE.md`.
 
 ## Project structure
 
@@ -101,6 +101,7 @@ deploy/                      gunicorn config
 | `DATA_DIR` | `/app/data` (Docker) | root scanned by `prebake_cityjson.py` |
 | `EXTRA_PREBAKE_DIRS` | `results_demo/cache` | extra dirs to prebake |
 | `DEMO_PREDAMAGED` | unset | `1` = inputs already damaged/transformed (earthquake benchmark); set on web **and** worker |
+| `DEMO_ONE_TO_MANY` | unset | `1` = Step 4 may match one candidate to several index buildings (collapsed rows); web **and** worker |
 
 Notable constants: the alignment match threshold is `pipeline_stages.DEFAULT_MATCH_THRESHOLD = 0.40` (tuned for the demo's 500 m translation regime); the legacy confidence cutoff is `lib/config.py:CONFIDENCE_THRESHOLD = 0.5`. Coordinates are EPSG:7415 / EPSG:28992 (RD New); the viewer uses pre-baked WGS84 files.
 

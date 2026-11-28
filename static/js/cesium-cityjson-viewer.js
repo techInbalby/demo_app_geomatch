@@ -255,6 +255,7 @@ class CesiumCityJSONViewer {
         
         // Handle left click
         handler.setInputAction((click) => {
+            this._hidePickChooser();
             const pickedObject = this.viewer.scene.pick(click.position);
             
             if (Cesium.defined(pickedObject) && pickedObject.id) {
@@ -280,28 +281,14 @@ class CesiumCityJSONViewer {
                     return;
                 }
 
-                // Building was clicked
-                const buildingId = entity.buildingId;
-                // Find all entities at this building (same ID from different layers/sources)
-                const allEntities = this._findEntitiesById(buildingId) || [];
-                const sources = [];
-                const seenPaths = new Set();
-                allEntities.forEach((e) => {
-                    if (!e.filePath || seenPaths.has(e.filePath)) return;
-                    seenPaths.add(e.filePath);
-                    const src = this.layerSource.get(e.filePath) || 'A';
-                    const shortName = e.filePath.split('/').pop() || e.filePath;
-                    sources.push({ filePath: e.filePath, source: src, name: shortName });
-                });
-                const cityObjects = entity.filePath
-                    ? (this.cityObjectsByFile.get(entity.filePath) || {})
-                    : this.cityObjects;
-                if (buildingId && cityObjects[buildingId]) {
-                    if (entity.filePath && typeof window.setActiveFileFromViewer === 'function') {
-                        window.setActiveFileFromViewer(entity.filePath);
-                    }
-                    this.onBuildingClicked(buildingId, entity, cityObjects[buildingId], { sources });
+                // Several layers overlap under the cursor (candidate + index)? Let the user choose which one to inspect,
+                // otherwise only the top (visible) layer could ever be clicked.
+                const layers = this._buildingEntitiesUnder(click.position);
+                if (layers.length >= 2) {
+                    this._showPickChooser(click.position, layers);
+                    return;
                 }
+                this._activateBuildingEntity(entity);
             } else {
                 // Clicked on nothing - close info box
                 this.viewer.selectedEntity = undefined;
@@ -321,6 +308,81 @@ class CesiumCityJSONViewer {
         }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     }
     
+    // ── candidate / index chooser ─────────────────────────────────────────────
+    /** One entity per source layer (A = candidates, B = index) lying under the screen position, topmost first per layer. */
+    _buildingEntitiesUnder(position) {
+        let picks = [];
+        try { picks = this.viewer.scene.drillPick(position, 12) || []; } catch (e) { return []; }
+        const perSource = new Map();
+        picks.forEach((p) => {
+            const e = p && p.id;
+            if (!e || !e.buildingId || !e.filePath || e.markerBuildingId) return;
+            const src = this.layerSource.get(e.filePath) || 'A';
+            if (!perSource.has(src)) perSource.set(src, e);
+        });
+        return ['A', 'B'].filter(k => perSource.has(k)).map(k => ({ source: k, entity: perSource.get(k) }));
+    }
+
+    _hidePickChooser() {
+        if (this._pickChooser && this._pickChooser.parentNode) this._pickChooser.parentNode.removeChild(this._pickChooser);
+        this._pickChooser = null;
+    }
+
+    _showPickChooser(position, layers) {
+        this._hidePickChooser();
+        const host = this.viewer.container;
+        const box = document.createElement('div');
+        box.className = 'pick-chooser';
+        const title = document.createElement('div');
+        title.className = 'pick-chooser-title';
+        title.textContent = 'Which building?';
+        box.appendChild(title);
+        layers.forEach(({ source, entity }) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pick-chooser-btn pick-chooser-' + source.toLowerCase();
+            const id = String(entity.buildingId).replace(/^[^_]*_/, '').replace(/^NL\.IMBAG\.Pand\./, '');
+            btn.innerHTML = `<span class="pick-dot"></span>${source === 'A' ? 'Candidate' : 'Index'} <small>${id}</small>`;
+            btn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                this._hidePickChooser();
+                this._activateBuildingEntity(entity);
+            });
+            box.appendChild(btn);
+        });
+        host.appendChild(box);
+        const w = host.clientWidth, h = host.clientHeight;
+        const bw = box.offsetWidth || 190, bh = box.offsetHeight || 90;
+        box.style.left = Math.max(4, Math.min(position.x + 8, w - bw - 4)) + 'px';
+        box.style.top  = Math.max(4, Math.min(position.y + 8, h - bh - 4)) + 'px';
+        this._pickChooser = box;
+    }
+
+    /** Open the building-properties flow for one picked building entity. */
+    _activateBuildingEntity(entity) {
+        const buildingId = entity.buildingId;
+        // Find all entities at this building (same ID from different layers/sources)
+        const allEntities = this._findEntitiesById(buildingId) || [];
+        const sources = [];
+        const seenPaths = new Set();
+        allEntities.forEach((e) => {
+            if (!e.filePath || seenPaths.has(e.filePath)) return;
+            seenPaths.add(e.filePath);
+            const src = this.layerSource.get(e.filePath) || 'A';
+            const shortName = e.filePath.split('/').pop() || e.filePath;
+            sources.push({ filePath: e.filePath, source: src, name: shortName });
+        });
+        const cityObjects = entity.filePath
+            ? (this.cityObjectsByFile.get(entity.filePath) || {})
+            : this.cityObjects;
+        if (buildingId && cityObjects[buildingId]) {
+            if (entity.filePath && typeof window.setActiveFileFromViewer === 'function') {
+                window.setActiveFileFromViewer(entity.filePath);
+            }
+            this.onBuildingClicked(buildingId, entity, cityObjects[buildingId], { sources });
+        }
+    }
+
     onBuildingClicked(buildingId, entity, cityObjectOverride, options = {}) {
         const cityObject = cityObjectOverride || this.cityObjects[buildingId];
         

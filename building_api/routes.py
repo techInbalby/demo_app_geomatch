@@ -53,10 +53,22 @@ def _find_object_id_for_building(city_objects: dict, building_id, numeric_id: st
     """Find which key in `city_objects` corresponds to the requested
     building_id, allowing for prefix variants (`bag_`, `NL.IMBAG.Pand.`).
     Returns the matching key or None."""
-    for obj_id in city_objects:
-        if obj_id == building_id or obj_id == numeric_id or numeric_ids_match(obj_id, numeric_id):
-            return obj_id
-    return None
+    matches = [obj_id for obj_id in city_objects
+               if obj_id == building_id or obj_id == numeric_id or numeric_ids_match(obj_id, numeric_id)]
+    if len(matches) <= 1:
+        return matches[0] if matches else None
+
+    # A building can be stored as a parent `Building` (flat LoD0 footprint) plus a `BuildingPart`
+    # (the 3D solid) that share the same numeric id. Show the 3D solid, not the flat footprint.
+    def richness(obj_id):
+        score = 0
+        for g in city_objects[obj_id].get('geometry', []):
+            b = g.get('boundaries') or []
+            n = len(b[0]) if g.get('type') == 'Solid' and b else len(b)
+            score = max(score, (1000 if g.get('type') == 'Solid' else 0) + n)
+        return score
+
+    return max(matches, key=richness)
 
 
 def _source_dirs(source: str) -> List[Path]:
@@ -168,12 +180,16 @@ def find_building_file(building_id):
             or (building_id.split('_')[-1] if '_' in str(building_id) else building_id)
         )
 
-        cache_key = f"find-file:{numeric_id}"
+        # optional ?source=A|B restricts the search to ONE source. Needed when both sources contain
+        # the same building id (e.g. pre-damaged benchmark): the index pair must come from Source B.
+        only = (request.args.get('source') or '').upper()
+        sources = (only,) if only in ('A', 'B') else ('A', 'B')
+        cache_key = f"find-file:{numeric_id}" + (f":{only}" if len(sources) == 1 else "")
         cached = cache_get_json(cache_key)
         if cached:
             return jsonify(cached)
 
-        for source in ('A', 'B'):
+        for source in sources:
             directory = _first_existing_dir(_source_dirs(source))
             relative_path = _search_dir_for_building(directory, building_id, numeric_id)
             if relative_path:
