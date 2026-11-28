@@ -57,3 +57,4 @@ demo_infrance_pipeline/output/
 demo_infrance_pipeline/__pycache__/
 demo_infrance_pipeline/modules/__pycache__/
 demo_infrance_pipeline/.DS_Store
+.deploy.lock
