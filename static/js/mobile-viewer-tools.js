@@ -48,10 +48,13 @@
   }
 
   function setRunLabel(text, disabled) {
-    const b = $('mvt-run-btn');
-    if (!b) return;
-    b.textContent = text;
-    b.disabled = !!disabled;
+    // the phone map-header button and the sidebar button share the same state
+    ['mvt-run-btn', 'run-all-btn'].forEach((id) => {
+      const b = $(id);
+      if (!b) return;
+      b.textContent = (id === 'run-all-btn' && text === '▶ Run all') ? '▶ Run all steps' : text;
+      b.disabled = !!disabled;
+    });
   }
 
   async function runAll() {
@@ -252,6 +255,13 @@
     }
   }
 
+  function initSidebarRunAll() {
+    const b = $('run-all-btn');
+    if (b && !b.dataset.wired) { b.dataset.wired = '1'; b.addEventListener('click', runAll); }
+  }
+  window.runAllSteps = runAll;
+  document.addEventListener('DOMContentLoaded', initSidebarRunAll);
+  if (document.readyState !== 'loading') initSidebarRunAll();
   document.addEventListener('DOMContentLoaded', init);
   if (document.readyState !== 'loading') init();
 })();

@@ -3455,3 +3455,18 @@ body.mobile-panel-open {
 }
 
 .run-step4-btn.run-step4-done, .cmp-act.cmp-act-done { background: #28a745; border-color: #28a745; color: #fff; opacity: 1; }
+
+/* the four step chips shown in the building card and in the pair comparison */
+.steps-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.steps-strip-bar { flex-basis: 100%; margin: 2px 0 0; }
+.step-chip { border: 1px solid #cbd5e1; border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: default; background: #f1f5f9; color: #94a3b8; }
+.step-chip.done { background: #dcfce7; border-color: #86efac; color: #166534; }
+.step-chip.next { background: #2563eb; border-color: #2563eb; color: #fff; cursor: pointer; }
+.step-chip.next:hover { background: #1d4ed8; }
+.step-chip.running { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+.step-chip:disabled:not(.done):not(.running) { opacity: .75; }
+
+.run-all-side { width: 100%; margin: 4px 0 10px; padding: 9px 12px; border: none; border-radius: 8px; background: #2563eb; color: #fff;
+    font-weight: 700; font-size: 14px; cursor: pointer; }
+.run-all-side:hover { background: #1d4ed8; }
+.run-all-side:disabled { background: #94a3b8; cursor: default; }
