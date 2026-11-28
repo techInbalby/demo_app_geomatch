@@ -1666,9 +1666,30 @@ function runStepFromWindow(n, after) {
         }
         if (comparisonWasOpen && n >= 2) {
             closeBkafiComparisonWindow();
-            setTimeout(() => { const b = document.getElementById('tutorial-view-pairs-btn'); if (b) b.click(); }, 350);
-        }
-        if (typeof after === 'function') setTimeout(after, 2500);
+            // wait until the refreshed card holds the new scores, then reopen the pairs
+            const t1 = Date.now();
+            const wait = setInterval(() => {
+                const sec = document.querySelector('.bkafi-pairs-section');
+                const b = document.getElementById('tutorial-view-pairs-btn');
+                let fresh = !!(sec && b);
+                if (fresh && n === 3) {
+                    try { fresh = JSON.parse(sec.getAttribute('data-pairs') || '[]').some(x => typeof x.confidence === 'number'); }
+                    catch (e) { fresh = false; }
+                }
+                if (fresh || Date.now() - t1 > 20000) {
+                    clearInterval(wait);
+                    if (b) b.click();
+                    if (typeof after === 'function') {
+                        const t2 = Date.now();
+                        const w2 = setInterval(() => {
+                            if (document.getElementById('reveal-answer-btn') || Date.now() - t2 > 20000) {
+                                clearInterval(w2); setTimeout(after, 800);
+                            }
+                        }, 500);
+                    }
+                }
+            }, 400);
+        } else if (typeof after === 'function') setTimeout(after, 500);
         renderRunStep4Buttons();
     };
     sidebarBtn.click();
