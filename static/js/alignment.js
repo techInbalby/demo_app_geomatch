@@ -104,6 +104,9 @@
         `<div style="display:flex;gap:6px;margin-top:8px;">` +
         tile('Precision', pct(m.precision)) + tile('Recall', pct(m.recall)) + tile('F1', pct(m.f1)) +
         `</div>` +
+        head('Data') +
+        row('Index buildings', metrics.n_ground_truth_positive != null ? metrics.n_ground_truth_positive : 'n/a') +
+        row('Candidates', metrics.n_candidates ? metrics.n_candidates : 'n/a') +
         head('Matches') +
         row('True matches', m.tp) + row('False matches', m.fp) + row('Missed', m.fn) +
         (metrics.one_to_many && metrics.one_to_many.n_cands
