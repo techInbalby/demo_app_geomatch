@@ -146,6 +146,8 @@ def alignment_cand(cand_id):
         },
         'pool':                pool_top,
         'pool_total':          len(pool),
+        # Step-4-only view: nearest index buildings after alignment (all covered ones for a merged candidate)
+        'nearest':             cand_entry.get('nearest', []),
         'in_blocking_pool':    in_pool,
         'alignment_succeeded': bool(info.get('alignment_succeeded')),
         'match_threshold':     info.get('match_threshold'),

@@ -504,26 +504,43 @@ def stage_align(cache_dir: Path, seed: int = DEFAULT_SEED,
     n_gt_override = None
     distance_by_pair = None
     pool_by_cand = None
+    nearest_payload = None
+    gt_members = _load_gt_members(cache_dir)        # evaluation only (merged candidates)
     if post_align_blocking and aligner.alignment_succeeded:
         if progress_cb: progress_cb('align', 'post-alignment KNN re-blocking')
         cutoff_m = float(config.Alignment.post_align_knn_cutoff)
         # Snapshot the original BKAFI pool BEFORE the NN replacement so we can
         # build the per-cand pool view for the UI (top-k by post-align score).
         orig_bkafi_pool = list(scored_pairs)
+        nearest_by_cand = {}
         scored_pairs, rescored_pairs, distance_by_pair = post_align_knn_block(
             object_dict, aligner, pre_alignment_cand_centroids, cutoff_m=cutoff_m,
+            one_to_many=one_to_many_enabled(), nearest_out=nearest_by_cand,
         )
+        # Step-4-only view for the UI: the spatially nearest index buildings (or, for a candidate that
+        # stands for several buildings, all of them) with truth + the Step 3 score if the classifier saw them.
+        bk_conf = {(str(c), str(i)): float(g) for c, i, g in orig_bkafi_pool if g == g}
+        nearest_payload = {
+            cid: [{'index_id': e['index_id'], 'distance_m': round(e['distance_m'], 3), 'matched': bool(e['matched']),
+                   'true_label': 1 if e['index_id'] in gt_members.get(cid, {cid}) else 0,
+                   'confidence': (round(bk_conf[(cid, e['index_id'])], 4) if (cid, e['index_id']) in bk_conf else None)}
+                  for e in lst]
+            for cid, lst in nearest_by_cand.items()
+        }
         # Build per-cand pool: BKAFI pairs annotated with post-align distance +
         # final_score, plus the NN pick (added if not already in BKAFI). Sorted
         # by final_score desc, so top-N for the UI is just pool[:N].
         pool_by_cand = _build_post_align_pool(
             orig_bkafi_pool, rescored_pairs, distance_by_pair,
-            object_dict, aligner, pre_alignment_cand_centroids, cutoff_m,
+            object_dict, aligner, pre_alignment_cand_centroids, cutoff_m, gt_members=gt_members,
         )
         # Fair denominator for metrics: every cand whose true counterpart exists
         # in the index is in principle recoverable post-alignment, regardless of
         # whether BKAFI ever surfaced it.
-        n_gt_override = len(set(object_dict['cands'].keys()) & set(object_dict['index'].keys()))
+        # (true pairs: a merged candidate stands for several index buildings, every other candidate for its twin)
+        index_keys_ = set(object_dict['index'].keys())
+        n_gt_override = sum(len(gt_members.get(str(c), {str(c)}) & {str(i) for i in index_keys_})
+                            for c in object_dict['cands'].keys())
         logger.info(f"[stage_align] post-align-blocking on; shared-population denominator = {n_gt_override}")
     elif post_align_blocking and not aligner.alignment_succeeded:
         logger.warning("[stage_align] post-align-blocking requested but alignment was "
@@ -549,7 +566,8 @@ def stage_align(cache_dir: Path, seed: int = DEFAULT_SEED,
     if progress_cb: progress_cb('align', 'saving matches and metrics')
     df, metrics = _build_matches_tables(scored_pairs, rescored_pairs, match_threshold,
                                         n_gt_override=n_gt_override,
-                                        distance_by_pair=distance_by_pair)
+                                        distance_by_pair=distance_by_pair,
+                                        gt_members=gt_members)
     df.to_csv(Path(cache_dir) / "matches.csv", index=False)
     try:
         df.to_parquet(Path(cache_dir) / "matches.parquet", index=False)
@@ -558,11 +576,15 @@ def stage_align(cache_dir: Path, seed: int = DEFAULT_SEED,
 
     matches_by_cand = _group_matches_by_cand(
         df, cands_filename=f"aligned_candidates_seed{seed}.json",
-        pool_by_cand=pool_by_cand,
+        pool_by_cand=pool_by_cand, nearest_by_cand=nearest_payload,
     )
     _atomic_write_json(matches_by_cand, Path(cache_dir) / "matches_by_cand.json")
 
     if metrics is not None:
+        if one_to_many_enabled():
+            per_cand = df.groupby('cand_id').size()
+            multi = per_cand[per_cand > 1]
+            metrics['one_to_many'] = {'n_cands': int(len(multi)), 'n_index': int(multi.sum())}
         _atomic_write_json(metrics, Path(cache_dir) / "metrics_summary.json")
 
     # --- 5. Save alignment_info summary ---
@@ -642,14 +664,22 @@ def run_through(target_stage: str, cache_dir: Path, *,
 # Internal helpers
 # ---------------------------------------------------------------------------- #
 
-def post_align_knn_block(object_dict, aligner, pre_alignment_cand_centroids, cutoff_m):
+def post_align_knn_block(object_dict, aligner, pre_alignment_cand_centroids, cutoff_m,
+                         one_to_many=False, coverage_min=0.5, nearest_out=None, n_nearest=12):
     """
     Replace the BKAFI candidate pool with per-cand 1-NN against the full index
     in post-alignment coordinates. Score is a linear taper: 1 at d=0, 0 at
     d=cutoff_m, negative beyond.
 
-    Snapshot of pre-alignment cand centroids must be passed in — RigidAligner.run
-    mutates object_dict['cands'] centroids in place via _apply_transform_to_geometry.
+    one_to_many=True additionally lets ONE candidate match SEVERAL index buildings: when the
+    aligned footprint of a candidate covers (at least `coverage_min` of the footprint of) two
+    or more index buildings - e.g. a row of buildings that collapsed into a single pile of
+    rubble - every covered index building becomes a match, with final_score = 0.5 + 0.5 x coverage.
+    Purely geometric: no ids are used. Candidates covering fewer than two index buildings keep
+    the plain 1-NN behaviour above.
+
+    Snapshot of pre-alignment cand centroids must be passed in - RigidAligner.run
+    mutates object_dict['cands'] (vertices, centroids) in place.
 
     Returns
     -------
@@ -657,8 +687,7 @@ def post_align_knn_block(object_dict, aligner, pre_alignment_cand_centroids, cut
         geometric_score is NaN because these pairs were never run through the
         classifier.
     new_rescored : list of (cand_id, index_id, final_score)
-        final_score = 1 - d / cutoff_m  (not clamped — d > cutoff yields a
-        negative score, so --match-threshold 0 accepts exactly d ≤ cutoff).
+    distance_by_pair : {(cand_id, index_id): centroid distance in metres}
     """
     idx_ids = list(object_dict['index'].keys())
     idx_pts = np.asarray(
@@ -667,16 +696,56 @@ def post_align_knn_block(object_dict, aligner, pre_alignment_cand_centroids, cut
     )
     tree = KDTree(idx_pts)
 
+    idx_hulls = {}
+    if one_to_many:
+        from shapely.geometry import MultiPoint
+        for bid in idx_ids:
+            v = np.asarray(object_dict['index'][bid]['vertices'], dtype=np.float64)[:, :2]
+            idx_hulls[bid] = MultiPoint(v).convex_hull
+
     new_scored, new_rescored = [], []
-    distance_by_pair = {}                 # (cid, iid) → raw d in metres
+    distance_by_pair = {}                 # (cid, iid) -> raw d in metres
     within_cutoff = 0
+    n_multi = n_multi_pairs = 0
     for cid, qc in pre_alignment_cand_centroids.items():
         aligned = aligner.R @ qc + aligner.t
+        if one_to_many:
+            from shapely.geometry import MultiPoint
+            cv = np.asarray(object_dict['cands'][cid]['vertices'], dtype=np.float64)[:, :2]   # already aligned
+            ch = MultiPoint(cv).convex_hull
+            reach = float(np.sqrt(max(ch.area, 1.0))) + 20.0
+            covered = []
+            for j in tree.query_ball_point(aligned, r=reach):
+                bid = idx_ids[j]
+                ih = idx_hulls[bid]
+                if ih.area <= 0:
+                    continue
+                cov = ch.intersection(ih).area / ih.area
+                if cov >= coverage_min:
+                    covered.append((cov, bid, float(np.linalg.norm(idx_pts[j] - aligned))))
+            if len(covered) >= 2:
+                n_multi += 1
+                if nearest_out is not None:
+                    nearest_out[str(cid)] = [{'index_id': str(b), 'distance_m': d_, 'matched': True}
+                                             for _c, b, d_ in sorted(covered, key=lambda t: t[2])]
+                for cov, bid, dist in sorted(covered, reverse=True):
+                    new_scored.append((cid, bid, float('nan')))
+                    new_rescored.append((cid, bid, 0.5 + 0.5 * cov))
+                    distance_by_pair[(cid, bid)] = dist
+                    n_multi_pairs += 1
+                within_cutoff += 1
+                continue
         d_arr, i_arr = tree.query(aligned.reshape(1, -1), k=1)
         d = float(d_arr[0])
         ii = int(i_arr[0])
+        if nearest_out is not None:
+            kk = min(n_nearest, len(idx_ids))
+            dk, ik = tree.query(aligned, k=kk)
+            dk, ik = np.atleast_1d(dk), np.atleast_1d(ik)
+            nearest_out[str(cid)] = [{'index_id': str(idx_ids[int(j)]), 'distance_m': float(dd), 'matched': n == 0}
+                                     for n, (dd, j) in enumerate(zip(dk, ik))]
         # Linear taper, NOT clamped: score = 1 at d=0, score = 0 at d=cutoff,
-        # negative beyond. `--match-threshold 0` then accepts exactly d ≤ cutoff,
+        # negative beyond. `--match-threshold 0` then accepts exactly d <= cutoff,
         # higher thresholds carve out tighter distance bands inside the cutoff.
         score = 1.0 - d / cutoff_m
         nearest_id = idx_ids[ii]
@@ -685,9 +754,32 @@ def post_align_knn_block(object_dict, aligner, pre_alignment_cand_centroids, cut
         distance_by_pair[(cid, nearest_id)] = d
         if d <= cutoff_m:
             within_cutoff += 1
-    logger.info(f"[post_align_knn_block] {len(new_rescored)} cand→1-NN pairs, "
-                f"{within_cutoff}/{len(new_rescored)} within {cutoff_m:.1f} m cutoff")
+    logger.info(f"[post_align_knn_block] {len(pre_alignment_cand_centroids)} cands -> {len(new_rescored)} pairs, "
+                f"{within_cutoff}/{len(pre_alignment_cand_centroids)} within {cutoff_m:.1f} m cutoff"
+                + (f"; one-to-many: {n_multi} cands cover {n_multi_pairs} index buildings" if one_to_many else ""))
     return new_scored, new_rescored, distance_by_pair
+
+
+def _load_gt_members(cache_dir: Path) -> dict:
+    """{cand_id: set(index ids that truly correspond to it)} for MERGED candidates only.
+
+    A pre-damaged input may contain a candidate that is a pile of rubble standing for several
+    index buildings (see scripts/stage_earthquake_data.py --merge-rows). Every other candidate
+    corresponds to the index building with the same id. Evaluation only - the matcher never reads this.
+    """
+    p = Path(cache_dir) / "disaster_log.json"
+    if not p.exists():
+        return {}
+    try:
+        with open(p) as f:
+            merged = json.load(f).get("merged") or {}
+    except Exception:
+        return {}
+    return {str(k): {str(x) for x in v} for k, v in merged.items()}
+
+
+def one_to_many_enabled() -> bool:
+    return os.environ.get('DEMO_ONE_TO_MANY') == '1'
 
 
 def _load_ground_truth(cache_dir: Path):
@@ -702,7 +794,7 @@ def _load_ground_truth(cache_dir: Path):
 
 
 def _build_matches_tables(scored_pairs, rescored_pairs, match_threshold,
-                          n_gt_override=None, distance_by_pair=None):
+                          n_gt_override=None, distance_by_pair=None, gt_members=None):
     """
     n_gt_override: if provided, overrides the recall denominator. Default is the
     count of same-ID pairs in `scored_pairs` (in-pool population). With
@@ -717,6 +809,7 @@ def _build_matches_tables(scored_pairs, rescored_pairs, match_threshold,
     """
     rescored_by_pair = {(c, i): s for c, i, s in rescored_pairs}
     distance_by_pair = distance_by_pair or {}
+    gt_members = gt_members or {}
     rows = []
     for cid, iid, geo_score in scored_pairs:
         final = rescored_by_pair.get((cid, iid), geo_score)
@@ -731,7 +824,7 @@ def _build_matches_tables(scored_pairs, rescored_pairs, match_threshold,
             'final_score': round(final, 4),
             'distance_m': round(d, 3) if d is not None else float('nan'),
             'predicted_match': int(final >= match_threshold),
-            'same_id': int(cid == iid),
+            'same_id': int(str(iid) in gt_members.get(str(cid), {str(cid)})),
         })
     df = pd.DataFrame(rows).sort_values('final_score', ascending=False)
     n_pos = int(df['same_id'].sum()) if n_gt_override is None else int(n_gt_override)
@@ -760,13 +853,14 @@ def _build_matches_tables(scored_pairs, rescored_pairs, match_threshold,
 
 
 def _build_post_align_pool(orig_bkafi_pool, rescored_pairs, distance_by_pair,
-                            object_dict, aligner, pre_alignment_cand_centroids, cutoff_m):
+                            object_dict, aligner, pre_alignment_cand_centroids, cutoff_m, gt_members=None):
     """Per-cand pool of (BKAFI pairs ∪ NN pick), each annotated with the
     post-alignment distance and final_score = 1 − d/cutoff_m. Ranked by
     final_score desc so top-N for the UI is just `pool[:N]`."""
     idx_centroids = {bid: np.asarray(data['centroid'], dtype=np.float64).copy()
                      for bid, data in object_dict['index'].items()}
-    nn_pick_by_cid = {cid: (iid, fs) for (cid, iid, fs) in rescored_pairs}
+    gt_members = gt_members or {}
+    is_true = lambda c, i: 1 if str(i) in gt_members.get(str(c), {str(c)}) else 0
     pool_by_cand = {}
     # 1. BKAFI pairs (with their classifier scores) plus post-align distance.
     for cid, iid, geo_score in orig_bkafi_pool:
@@ -782,13 +876,13 @@ def _build_post_align_pool(orig_bkafi_pool, rescored_pairs, distance_by_pair,
             'geometric_score':  round(geo_f, 4),
             'confidence':       round(geo_f, 4),     # XGBoost classifier confidence
             'predicted_label':  int(geo_f >= 0.5),    # XGBoost legacy threshold
-            'true_label':       1 if str(cid) == str(iid) else 0,
+            'true_label':       is_true(cid, iid),
             'final_score':      round(fs, 4),
             'distance_m':       round(d, 3),
             'is_nn_pick':       False,
         })
     # 2. NN pick: mark or insert.
-    for cid, (iid_nn, fs_nn) in nn_pick_by_cid.items():
+    for cid, iid_nn, fs_nn in rescored_pairs:       # one row per cand, several rows for a one-to-many candidate
         cid_str = str(cid)
         existing = pool_by_cand.setdefault(cid_str, [])
         match = next((e for e in existing if e['index_id'] == str(iid_nn)), None)
@@ -801,7 +895,7 @@ def _build_post_align_pool(orig_bkafi_pool, rescored_pairs, distance_by_pair,
                 'geometric_score':  None,  # not classified by XGBoost
                 'confidence':       None,
                 'predicted_label':  None,
-                'true_label':       1 if str(cid) == str(iid_nn) else 0,
+                'true_label':       is_true(cid, iid_nn),
                 'final_score':      round(float(fs_nn), 4),
                 'distance_m':       round(float(d_nn), 3) if d_nn is not None else None,
                 'is_nn_pick':       True,
@@ -813,7 +907,7 @@ def _build_post_align_pool(orig_bkafi_pool, rescored_pairs, distance_by_pair,
 
 
 def _group_matches_by_cand(df: pd.DataFrame, cands_filename: str,
-                            pool_by_cand: dict = None) -> dict:
+                            pool_by_cand: dict = None, nearest_by_cand: dict = None) -> dict:
     """Group rows by cand_id in the schema the demo's frontend expects. Each
     cand entry has `possible_matches` (1-NN-only in post-align mode, used for
     metrics + colour rules) and optionally `pool` (BKAFI pairs ranked by
@@ -843,5 +937,8 @@ def _group_matches_by_cand(df: pd.DataFrame, cands_filename: str,
         pool = pool_by_cand.get(str(cand_id))
         if pool:
             cand_entry['pool'] = pool
+        nearest = (nearest_by_cand or {}).get(str(cand_id))
+        if nearest:
+            cand_entry['nearest'] = nearest
         grouped[str(cand_id)] = cand_entry
     return {cands_filename: grouped}

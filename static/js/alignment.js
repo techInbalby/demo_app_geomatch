@@ -94,6 +94,9 @@
         `At matcher threshold <strong>${m.threshold}</strong>: ` +
         `P=<strong>${m.precision}</strong> · R=<strong>${m.recall}</strong> · F1=<strong>${m.f1}</strong><br>` +
         `TP=<strong>${m.tp}</strong> · FP=<strong>${m.fp}</strong> · FN=<strong>${m.fn}</strong>` +
+        (metrics.one_to_many && metrics.one_to_many.n_cands
+          ? `<br>One-to-many: <strong>${metrics.one_to_many.n_cands}</strong> candidates (collapsed rows) matched to <strong>${metrics.one_to_many.n_index}</strong> index buildings`
+          : '') +
         `</div>`;
     } else {
       metricsHtml = `<div style="margin-top:6px;color:#888;">No same-ID ground truth in this run.</div>`;
@@ -163,6 +166,7 @@
     if (window.pipelineState) window.pipelineState.step4Completed = true;
     if (typeof window.updateViewerLegend === 'function') window.updateViewerLegend();
     if (typeof window.updatePipelineUI   === 'function') window.updatePipelineUI();
+    window.dispatchEvent(new CustomEvent('alignment:done'));
   }
 
   function _onAlignmentProgress({ sub_stage, message, elapsed_s }) {
@@ -176,6 +180,7 @@
     alert('Alignment failed: ' + error);
     const btn = _btn();
     if (btn) { btn.disabled = false; btn.textContent = 'Run Alignment'; }
+    window.dispatchEvent(new CustomEvent('alignment:failed'));
   }
 
   async function run() {

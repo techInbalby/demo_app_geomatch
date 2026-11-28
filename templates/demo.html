@@ -42,8 +42,14 @@
             </div>
 
             <div class="mobile-actions">
-                <button class="mobile-action-btn" data-target="viewer-section" data-title="3D Viewer">3D Viewer</button>
-                <button class="mobile-action-btn" data-target="pipeline-section" data-title="GER Pipeline">Pipeline Steps</button>
+                <div class="mobile-action">
+                    <button class="mobile-action-btn" data-target="viewer-section" data-title="3D Viewer">3D Map</button>
+                    <div class="mobile-action-note">Run all, layers and colour legend</div>
+                </div>
+                <div class="mobile-action">
+                    <button class="mobile-action-btn" data-target="pipeline-section" data-title="GER Pipeline">Pipeline Steps</button>
+                    <div class="mobile-action-note">Change parameters and run step by step</div>
+                </div>
             </div>
             
             <!-- File Selection (hidden — layers are auto-loaded; DOM kept for JS compatibility) -->
@@ -280,6 +286,7 @@
          are in place by the time demo.js init runs. -->
     <script src="{{ url_for('static', filename='js/building-colors.js') }}"></script>
     <script src="{{ url_for('static', filename='js/demo.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/mobile-viewer-tools.js') }}"></script>
     <!-- Step 4 (Spatial Alignment) controller -->
     <script src="{{ url_for('static', filename='js/alignment.js') }}"></script>
 </body>

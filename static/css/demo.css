@@ -1969,7 +1969,7 @@ body.mobile-panel-open {
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 10000;
+    z-index: 10030;               /* above the details / comparison windows so progress is always visible */
     backdrop-filter: blur(4px);
 }
 
@@ -3177,3 +3177,235 @@ body.mobile-panel-open {
     line-height: 1.4;
     font-style: italic;
 }
+
+/* ── Phone-only viewer tools (Run all / Layers) ─────────────────────────── */
+.mobile-viewer-tools { display: none; }
+
+@media (max-width: 768px) {
+    .viewer-header { position: relative; flex-wrap: wrap; gap: 8px; }
+    .mobile-viewer-tools {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .mvt-btn {
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        border-radius: 14px;
+        border: 1px solid #c7d2fe;
+        background: #eef2ff;
+        color: #3730a3;
+        cursor: pointer;
+    }
+    .mvt-btn.mvt-run { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .mvt-btn:disabled { opacity: 0.6; cursor: default; }
+    .mvt-layer-menu {
+        position: absolute;
+        right: 12px;
+        top: 100%;
+        z-index: 30;
+        min-width: 190px;
+        padding: 8px 10px;
+        background: #fff;
+        border: 1px solid #e0e0e0;
+        border-radius: 10px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+    }
+    .mvt-layer-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 13px; color: #111; }
+    .mvt-layer-row input { width: 18px; height: 18px; }
+    .mvt-dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+    .mvt-dot-a { background: rgb(116, 151, 223); }
+    .mvt-dot-b { background: rgb(38, 166, 154); }
+}
+
+/* ── Phone: 3D Viewer panel uses the whole screen ───────────────────────── */
+@media (max-width: 768px) {
+    .mobile-panel:has(#viewer-section) {
+        top: 0;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+    }
+    .mobile-panel:has(#viewer-section) .mobile-panel-header {
+        padding: 8px 14px;
+    }
+    .mobile-panel:has(#viewer-section) .mobile-panel-body {
+        padding: 0;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        overflow: hidden;
+    }
+    .mobile-panel-body #viewer-section {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        border-radius: 0;
+        box-shadow: none;
+        min-height: 0;
+    }
+    .mobile-panel-body #viewer-section .viewer-header {
+        padding: 6px 10px;
+    }
+    .mobile-panel-body #viewer-section .viewer-header h3 {
+        font-size: 14px;
+        margin: 0;
+    }
+    .mobile-panel-body #viewer-section #viewer {
+        flex: 1;
+        height: auto !important;
+        min-height: 0;
+    }
+}
+
+/* ── Layer transparency button inside the phone layers popover ───────────── */
+.mvt-dim {
+    margin-left: auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid #c7d2fe;
+    background: #fff;
+    color: #3730a3;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+.mvt-dim.mvt-dim-on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.mvt-dim:disabled { opacity: 0.35; cursor: default; }
+.mvt-layer-row { width: 100%; }
+
+/* ── Progress indicator (PHONE ONLY): a small non-blocking pill OVER the map, so the map
+      can be watched updating while a step runs. Desktop keeps the original dim overlay. ── */
+@media (max-width: 768px) {
+.loading-overlay {
+    top: 158px;
+    left: 50%;
+    width: auto;
+    height: auto;
+    transform: translateX(-50%);
+    background: transparent;
+    backdrop-filter: none;
+    pointer-events: none;
+    z-index: 10020;               /* above the phone map panel (10003) */
+}
+.loading-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    min-width: 0;
+    max-width: min(92vw, 520px);
+    border-radius: 999px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    text-align: left;
+}
+.loading-spinner {
+    width: 16px;
+    height: 16px;
+    border-width: 3px;
+    margin: 0;
+    flex: none;
+}
+.loading-message {
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+}
+
+/* compact per-step verdict lines in the comparison reveal */
+.step-verdicts { width: 100%; margin: 6px 0 8px; display: flex; flex-direction: column; gap: 4px; }
+.step-verdict { display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; font-size: 13px; padding: 6px 10px; border-radius: 8px; }
+.step-verdict.ok { background: #ecfdf3; color: #166534; }
+.step-verdict.no { background: #fff4ed; color: #9a3412; }
+.step-verdict .sv-mark { font-weight: 700; flex: none; }
+.step-verdict .sv-text { min-width: 0; line-height: 1.35; }
+.game-score-banner { box-sizing: border-box; max-width: 100%; }
+.step-verdicts { box-sizing: border-box; }
+
+/* switch between the post-Step-4 pairs and the original Step 2 blocking pairs */
+.pairs-variant-toggle { display: flex; gap: 6px; justify-content: center; margin: 0 0 8px; }
+
+/* ── Phone home page: two big buttons with a small note under each ───────── */
+.mobile-action { display: contents; }
+.mobile-action-note { display: none; }
+@media (max-width: 768px) {
+    .mobile-actions { align-items: flex-start; }
+    .mobile-action { display: flex; flex-direction: column; gap: 4px; flex: 1 1 calc(50% - 10px); min-width: 140px; }
+    .mobile-action .mobile-action-btn { flex: none; width: 100%; min-width: 0; }
+    .mobile-action-note { display: block; font-size: 11px; line-height: 1.3; color: #64748b; text-align: center; padding: 0 4px; }
+
+    /* the layers + colour legend now live inside the map panel's "Layers" popover */
+    .legend-col { display: none !important; }
+
+    .mvt-layer-menu { max-height: 62vh; overflow-y: auto; min-width: 230px; }
+    .mvt-status { margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee; }
+    .mvt-status .viewer-legend-group { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #000; margin: 4px 0; }
+    .mvt-status .viewer-legend-row { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; color: #111; }
+}
+
+/* candidate / index chooser shown when both layers lie under a click */
+.pick-chooser { position: absolute; z-index: 50; background: #fff; border: 1px solid #e0e0e0; border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.28); padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.pick-chooser-title { font-size: 11px; font-weight: 700; color: #64748b; padding: 2px 6px; text-transform: uppercase; letter-spacing: .05em; }
+.pick-chooser-btn { display: flex; align-items: center; gap: 8px; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; font-weight: 600; color: #111; cursor: pointer; text-align: left; }
+.pick-chooser-btn small { font-weight: 400; color: #64748b; }
+.pick-chooser-btn:hover { background: #eef2ff; }
+.pick-dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+.pick-chooser-a .pick-dot { background: rgb(116,151,223); }
+.pick-chooser-b .pick-dot { background: rgb(38,166,154); }
+
+/* ── Phone home page: everything centred, the two big buttons stacked ───── */
+@media (max-width: 768px) {
+    .sidebar {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
+    .sidebar > .sidebar-header,
+    .sidebar > .mobile-actions {
+        width: 100%;
+        max-width: 420px;
+    }
+    .sidebar-header { text-align: center; }
+    .mobile-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 18px;
+        margin-top: 8px;
+    }
+    .mobile-action {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+        gap: 8px;
+    }
+    .mobile-action .mobile-action-btn {
+        padding: 20px 16px;
+        font-size: 19px;
+        font-weight: 700;
+        border-radius: 16px;
+    }
+    .mobile-action-note {
+        font-size: 13px;
+        padding: 0 8px;
+    }
+}
+
+/* "Run Step 4" shortcut inside the details / pair-comparison windows */
+.run-step4-row { margin: 10px 0; text-align: center; }
+.run-step4-btn { width: 100%; background: #2563eb; color: #fff; border: none; font-weight: 700; }
+.run-step4-btn:disabled { opacity: .65; }
+.run-step4-note { font-size: 11px; color: #64748b; margin-top: 3px; }

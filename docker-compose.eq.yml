@@ -17,6 +17,7 @@ services:
       - GUNICORN_THREADS=2
       - GUNICORN_TIMEOUT=180
       - DEMO_PREDAMAGED=1
+      - DEMO_ONE_TO_MANY=1
     depends_on: [redis]
   worker:
     image: eq_demo_app
@@ -27,6 +28,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - CACHE_TTL_SECONDS=21600
       - DEMO_PREDAMAGED=1
+      - DEMO_ONE_TO_MANY=1
     depends_on: [redis]
   redis:
     image: redis:7-alpine

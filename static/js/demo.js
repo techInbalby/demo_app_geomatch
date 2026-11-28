@@ -1518,8 +1518,61 @@ function loadFileInViewer(filePath) {
 
 // Show building properties window
 // options.sources = [{ filePath, source: 'A'|'B', name }] when building exists in multiple layers
+// ── "Run Step 4" from the building-details and pair-comparison windows ───────
+// Steps 1-3 can be inspected there; this lets the user also run Step 4 (alignment) without leaving the window,
+// and then refreshes the window so it shows the aligned results.
+function renderRunStep4Buttons() {
+    const ps = window.pipelineState || {};
+    const need = !!(ps.step3Completed && !ps.step4Completed);
+    const spots = [
+        ['props-run-step4', document.querySelector('#building-properties-window .properties-actions')],
+        ['cmp-run-step4',   document.querySelector('#bkafi-comparison-window .comparison-pairs-container .viewer-label')],
+    ];
+    spots.forEach(([id, anchor]) => {
+        const old = document.getElementById(id);
+        if (old) old.remove();
+        if (!need || !anchor) return;
+        const row = document.createElement('div');
+        row.id = id;
+        row.className = 'run-step4-row';
+        row.innerHTML = '<button type="button" class="action-btn run-step4-btn">▶ Run Step 4 (alignment)</button>' +
+                        '<div class="run-step4-note">Aligns the layers and finds the final matches</div>';
+        row.querySelector('button').addEventListener('click', (e) => runStep4FromWindow(e.currentTarget));
+        anchor.insertAdjacentElement('afterend', row);
+    });
+}
+
+function runStep4FromWindow(btn) {
+    if (!window.AlignmentStep || typeof window.AlignmentStep.run !== 'function') return;
+    const cmp = document.getElementById('bkafi-comparison-window');
+    const comparisonWasOpen = !!(cmp && cmp.style.display !== 'none' && cmp.style.display !== '');
+    document.querySelectorAll('.run-step4-btn').forEach(b => { b.disabled = true; b.textContent = 'Running Step 4…'; });
+    const done = () => {
+        window.removeEventListener('alignment:done', done);
+        window.removeEventListener('alignment:failed', failed);
+        // re-render the details window with the aligned data
+        if (selectedBuildingId && selectedBuildingData) {
+            showBuildingProperties(selectedBuildingId, selectedBuildingData, window._lastPropsOptions || {});
+        }
+        // and re-open the pair comparison on the Step 4 view if it was open
+        if (comparisonWasOpen) {
+            closeBkafiComparisonWindow();
+            setTimeout(() => { const b = document.getElementById('tutorial-view-pairs-btn'); if (b) b.click(); }, 350);
+        }
+    };
+    const failed = () => {
+        window.removeEventListener('alignment:done', done);
+        window.removeEventListener('alignment:failed', failed);
+        renderRunStep4Buttons();
+    };
+    window.addEventListener('alignment:done', done);
+    window.addEventListener('alignment:failed', failed);
+    window.AlignmentStep.run();
+}
+
 function showBuildingProperties(buildingId, cityObject, options) {
     options = options || {};
+    window._lastPropsOptions = options;
     closeMobilePanel();
     // Update tutorial state when building is clicked
     if (!tutorialState.completed) {
@@ -1603,6 +1656,7 @@ function showBuildingProperties(buildingId, cityObject, options) {
     
     // Show the window
     propsWindow.style.display = 'block';
+    renderRunStep4Buttons();           // "Run Step 4" when Steps 1-3 are done but Step 4 is not
     
     // Add overlay
     let overlay = document.getElementById('properties-overlay');
@@ -1661,30 +1715,28 @@ function renderBuildingAlignmentCallout(payload) {
     const within   = (dNum != null) && (dNum <= cutoff);
     const trueLbl  = Number(nn.true_label) === 1;
     let variant, title, body;
+    const poolLine = inPool ? 'Also in the Step 2 blocking set.' : 'Not in the Step 2 blocking set.';
     if (within && trueLbl) {
         variant = 'green';
-        title   = 'Confirmed match (true positive)';
-        body    = `1-NN landed on the correct same-ID building <code>${nn.index_id}</code> at <strong>${dTxt}</strong> — within the ${cutoff} m cutoff distance.`;
+        title   = 'Matched after Step 4';
+        body    = `Distance <strong>${dTxt}</strong>. ${poolLine}`;
     } else if (within && !trueLbl) {
         variant = 'red';
-        title   = 'Predicted match — ground truth disagrees (false positive)';
-        body    = `1-NN picked <code>${nn.index_id}</code> at <strong>${dTxt}</strong> (within the ${cutoff} m cutoff distance), but the true counterpart is a different building.`;
+        title   = 'Wrong match after Step 4';
+        body    = `Distance <strong>${dTxt}</strong>, but not its true counterpart.`;
     } else if (!within && trueLbl) {
         variant = 'purple';
-        title   = 'Same-ID building found, but too far away';
-        body    = `1-NN landed on the correct same-ID building <code>${nn.index_id}</code>, but at <strong>${dTxt}</strong> — beyond the ${cutoff} m cutoff distance, so the spatial step considers it too far to confirm.`;
+        title   = 'Too far to match';
+        body    = `Its counterpart is <strong>${dTxt}</strong> away (cutoff ${cutoff} m). ${poolLine}`;
     } else {
         variant = 'grey';
-        title   = 'No reliable match';
-        body    = `1-NN landed on <code>${nn.index_id}</code> at <strong>${dTxt}</strong>. ${dNum != null && dNum > cutoff ? `Beyond the ${cutoff} m cutoff distance and ` : ''}this candidate has no same-ID counterpart in the index dataset.`;
+        title   = 'No match';
+        body    = `Nearest building after alignment: <strong>${dTxt}</strong>.`;
     }
-    const poolChip = inPool
-        ? `<span class="nn-pool-chip nn-pool-yes" title="The 1-NN's index_id was also in the BKAFI blocking pool">in blocking pool</span>`
-        : `<span class="nn-pool-chip nn-pool-no" title="The 1-NN's index_id was NOT in the BKAFI blocking pool — only the spatial step surfaced it">not in blocking pool</span>`;
     wrap.style.display = 'block';
     wrap.innerHTML = `
         <div class="nn-callout nn-callout-${variant}">
-            <div class="nn-callout-title">${title} ${poolChip}</div>
+            <div class="nn-callout-title">${title}</div>
             <div class="nn-callout-body">${body}</div>
         </div>`;
 }
@@ -2186,6 +2238,8 @@ function showBkafiPairs(pairs, buildingId = null) {
     viewButton.onclick = async () => {
         const containerBuildingId = bkafiContainer.getAttribute('data-building-id');
         let containerPairs = JSON.parse(bkafiContainer.getAttribute('data-pairs'));
+        let pairSets = null;
+        await _refreshNnCount();                      // the carousel shows K options (Step 2 parameter)
         // After Step 4, replace the BKAFI-ranked carousel with the post-align
         // pool (BKAFI pairs ∪ NN pick, ranked by final_score). The backend
         // returns top-N already sorted; we just map field names so the existing
@@ -2194,11 +2248,38 @@ function showBkafiPairs(pairs, buildingId = null) {
             try {
                 const m = String(containerBuildingId).match(/(\d{10,})/);
                 const numericId = m ? m[1] : String(containerBuildingId);
-                const r = await fetch(`/api/alignment/cand/${encodeURIComponent(numericId)}?pool_limit=3`);
+                const r = await fetch(`/api/alignment/cand/${encodeURIComponent(numericId)}?pool_limit=20`);
                 if (r.ok) {
                     const info = await r.json();
                     window._lastAlignmentInfo = info;
                     if (Array.isArray(info.pool) && info.pool.length > 0) {
+                        const mapPair = (p) => ({
+                            index_id:        p.index_id,
+                            confidence:      (p.confidence != null) ? p.confidence : null,
+                            predicted_label: p.predicted_label,
+                            true_label:      p.true_label,
+                            final_score:     p.final_score,
+                            distance_m:      p.distance_m,
+                            _nnInjected:     !!p.is_nn_pick,
+                            _nnInPool:       !!p.is_nn_pick && p.confidence != null,
+                        });
+                        // Step 2/3 view: ONLY the pairs the blocking step shortlisted (the classifier scored these).
+                        // Step 4 view: ONLY the spatially nearest index buildings after alignment (all covered ones for
+                        // a collapsed row). The two are never mixed - the toggle switches between them.
+                        const blockingSet = info.pool.filter(p => p.confidence != null)
+                                               .sort((a, b) => b.confidence - a.confidence)
+                                               .map(p => ({ ...mapPair(p), _nnInjected: false }));
+                        const nearestSet = (Array.isArray(info.nearest) ? info.nearest : []).map((n, k) => ({
+                            index_id:        n.index_id,
+                            confidence:      (n.confidence != null) ? n.confidence : null,
+                            predicted_label: null,
+                            true_label:      n.true_label,
+                            final_score:     null,
+                            distance_m:      n.distance_m,
+                            _nnInjected:     !!n.matched,                 // Step 4's match(es); the others are just next-nearest
+                            _nnInPool:       n.confidence != null,
+                        }));
+                        pairSets = { blocking: blockingSet, nearest: nearestSet };
                         containerPairs = info.pool.map(p => ({
                             index_id:        p.index_id,
                             // Confidence column shows the XGBoost classifier score
@@ -2215,7 +2296,12 @@ function showBkafiPairs(pairs, buildingId = null) {
                 }
             } catch (e) { console.debug('alignment pool fetch failed:', e); }
         }
-        openBkafiComparisonWindow(containerBuildingId, containerPairs);
+        if (pairSets) {
+            // Step 4 view = the nearest set (falls back to the old mixed pool on a stale cache)
+            if (pairSets.nearest && pairSets.nearest.length) containerPairs = pairSets.nearest;
+            pairSets.post = containerPairs;
+        }
+        openBkafiComparisonWindow(containerBuildingId, containerPairs, pairSets ? { sets: pairSets, variant: 'post' } : null);
     };
     bkafiContainer.appendChild(viewButton);
     
@@ -2235,9 +2321,20 @@ function showBkafiPairs(pairs, buildingId = null) {
 // Open BKAFI comparison window
 // ─── Parallel loader helpers ────────────────────────────────────────────────
 /** Fetch file path + minimal CityJSON for a building (2 API calls, returns promise) */
-async function _fetchBuildingDataForComparison(buildingId) {
+let _predamagedFlag = null;
+async function _isPredamaged() {
+    if (_predamagedFlag === null) {
+        try { _predamagedFlag = !!(await (await fetch('/api/alignment/status')).json()).predamaged; }
+        catch (e) { _predamagedFlag = false; }
+    }
+    return _predamagedFlag;
+}
+
+async function _fetchBuildingDataForComparison(buildingId, source) {
     const numericId = buildingId.replace(/^[^_]*_/, '');
-    const fileData = await fetch(`/api/building/find-file/${encodeURIComponent(numericId)}`).then(r => {
+    // `source` ('A' candidates / 'B' index) restricts the lookup: both files may hold the same id.
+    const q = source ? `?source=${encodeURIComponent(source)}` : '';
+    const fileData = await fetch(`/api/building/find-file/${encodeURIComponent(numericId)}${q}`).then(r => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
     });
@@ -2315,17 +2412,60 @@ function _loadCityJSONInViewer(buildingId, cityJSON, viewerEl, viewerType, color
 }
 // ────────────────────────────────────────────────────────────────────────────
 
-function openBkafiComparisonWindow(candidateBuildingId, pairs) {
+// How many options the carousel shows = the Step 2 parameter K (neighbours per candidate), so it follows what the
+// user set. A candidate matched to several index buildings after Step 4 (a collapsed row) shows all of them.
+let _nnCount = null;
+async function _refreshNnCount() {
+    try {
+        const m = await (await fetch('/api/pipeline/manifest')).json();
+        const k = m && m.stages && m.stages.blocking && m.stages.blocking.nn_count;
+        if (Number.isFinite(Number(k)) && Number(k) >= 1) _nnCount = Number(k);
+    } catch (e) { /* keep the previous value */ }
+}
+function _optionsCap(pairs) {
+    const K = Math.min(Math.max(_nnCount || 5, 1), 12);
+    const matched = (pairs || []).filter(p => p && p._nnInjected).length;
+    return Math.min(matched >= 2 ? Math.max(K, matched) : K, 12);
+}
+
+function openBkafiComparisonWindow(candidateBuildingId, pairs, opts) {
     const comparisonWindow = document.getElementById('bkafi-comparison-window');
     if (!comparisonWindow) return;
 
     // ── state ────────────────────────────────────────────────────────────────
-    const pairsToShow   = pairs.slice(0, 3);
+    const pairsToShow   = pairs.slice(0, _optionsCap(pairs));
     let   currentIdx    = 0;          // which option is shown in the carousel
     let   userGuess     = null;       // null = not picked yet
     let   pairCityData  = [];         // [{buildingId, cityJSON}] filled after parallel fetch
     let   pairViewer    = null;       // single ThreeBuildingViewer for the right side
 
+    // ── which pairs? "After Step 4" (default) or the original "Step 2 blocking" shortlist ──
+    (function renderPairsToggle() {
+        const label = comparisonWindow.querySelector('.comparison-pairs-container .viewer-label');
+        const old = document.getElementById('pairs-variant-toggle');
+        if (old) old.remove();
+        if (!label || !opts || !opts.sets || !opts.sets.post || !opts.sets.blocking || !opts.sets.blocking.length) return;
+        const ids = (arr) => arr.slice(0, _optionsCap(arr)).map(p => p.index_id).join(',');
+        if (ids(opts.sets.post) === ids(opts.sets.blocking)) return;      // nothing different to show
+        const row = document.createElement('div');
+        row.id = 'pairs-variant-toggle';
+        row.className = 'pairs-variant-toggle';
+        [['post', 'After Step 4'], ['blocking', 'Step 2 blocking']].forEach(([key, text]) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = text;
+            b.className = 'cand-geom-btn' + (opts.variant === key ? ' active' : '');
+            b.addEventListener('click', () => {
+                if (opts.variant === key) return;
+                openBkafiComparisonWindow(candidateBuildingId, opts.sets[key], { sets: opts.sets, variant: key });
+            });
+            row.appendChild(b);
+        });
+        label.insertAdjacentElement('afterend', row);
+    })();
+
+    renderRunStep4Buttons();           // same button inside the pair comparison (before Step 4 only)
+    comparisonWindow._pairSets = (opts && opts.sets) || null;
     comparisonWindow.setAttribute('data-candidate-id', candidateBuildingId);
     comparisonWindow.setAttribute('data-pairs', JSON.stringify(pairs));
     comparisonWindow.removeAttribute('data-revealed');
@@ -2394,7 +2534,7 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs) {
             toggleRow.innerHTML = `
                 <span class="cand-geom-label">Geometry:</span>
                 <button type="button" class="cand-geom-btn active" data-variant="post_disaster" title="What the model actually saw (rotated + translated + height-damaged)">Post-disaster</button>
-                <button type="button" class="cand-geom-btn" data-variant="pristine" title="Original Source A geometry, before DisasterSimulator">Pristine</button>
+                <button type="button" class="cand-geom-btn" data-variant="pristine" title="Geometry before the damage (pre-disaster reference model when the input is already damaged)">Pristine</button>
             `;
             candidateViewerEl.parentNode.insertBefore(toggleRow, candidateViewerEl);
             candidateViewerEl.parentNode.insertBefore(damageNoteEl, candidateViewerEl.nextSibling);
@@ -2443,7 +2583,11 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs) {
                     }
                 }
             } else {
-                res = await _fetchBuildingDataForComparison(candidateBuildingId);
+                // Pre-damaged benchmark: the candidate file IS the damaged geometry, so its "pristine"
+                // (before the earthquake) version is the reference building with the same id (Source B).
+                // Before Step 4 the candidate itself (Source A) is shown.
+                const pre = await _isPredamaged();
+                res = await _fetchBuildingDataForComparison(candidateBuildingId, pre ? (step4Done ? 'B' : 'A') : null);
                 if (damageNoteEl) { damageNoteEl.textContent = ''; damageNoteEl.style.display = 'none'; }
             }
             await _loadCityJSONInViewer(res.buildingId, res.cityJSON, candidateViewerEl, 'candidate', _CANDIDATE_VIEWER_COLOR);
@@ -2619,10 +2763,10 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs) {
         const revealed = comparisonWindow.getAttribute('data-revealed') === '1';
         if (revealed && currentPair && currentPair._nnInjected) {
             const chip = currentPair._nnInPool
-                ? '<span class="nn-pool-chip nn-pool-yes" style="margin-left:6px">also in blocking pool</span>'
-                : '<span class="nn-pool-chip nn-pool-no" style="margin-left:6px">not in blocking pool</span>';
+                ? '<span class="nn-pool-chip nn-pool-yes" style="margin-left:6px">also in Step 2</span>'
+                : '<span class="nn-pool-chip nn-pool-no" style="margin-left:6px">only Step 4</span>';
             const dTxt = (currentPair.distance_m != null) ? ` · d=${Number(currentPair.distance_m).toFixed(2)} m` : '';
-            pairIdEl.innerHTML = `⭐ Spatial NN match — Index: ${currentPair.index_id}${dTxt} ${chip}`;
+            pairIdEl.innerHTML = `⭐ Index ${currentPair.index_id}${dTxt} ${chip}`;
         } else {
             pairIdEl.textContent = currentPair ? `Index: ${currentPair.index_id}` : '';
         }
@@ -2693,7 +2837,7 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs) {
         } else if (tl === 1) {
             card.classList.add('pair-result-true');
             resultBadge.classList.add('true-match');
-            resultBadge.textContent = 'True Match (AI missed it)';
+            resultBadge.textContent = 'True match';
         } else {
             card.classList.add('pair-result-no-match');
             resultBadge.classList.add('no-match');
@@ -2728,7 +2872,7 @@ function openBkafiComparisonWindow(candidateBuildingId, pairs) {
     const pairIds = pairsToShow.map(p => p.index_id);
 
     Promise.all(pairIds.map(id =>
-        _fetchBuildingDataForComparison(id).catch(e => ({ error: e.message, buildingId: id }))
+        _fetchBuildingDataForComparison(id, 'B').catch(e => ({ error: e.message, buildingId: id }))
     )).then(async (results) => {
         // Store pair city data
         pairCityData = results.map(r => r.error ? null : r);
@@ -3135,7 +3279,7 @@ function cleanupComparisonViewers() {
 
 // Show classifier results — carousel version with user-guess comparison
 function showClassifierResultsInComparisonWindow(candidateBuildingId, pairs, userGuess) {
-    const pairsToShow = pairs.slice(0, 3);
+    const pairsToShow = pairs.slice(0, _optionsCap(pairs));
     const decisionThreshold = 0.5;
     const thresholdPct = `${(decisionThreshold * 100).toFixed(0)}%`;
     const compWin = document.getElementById('bkafi-comparison-window');
@@ -3172,136 +3316,95 @@ function showClassifierResultsInComparisonWindow(candidateBuildingId, pairs, use
     classifierSection.style.display = 'flex';
     classifierSection.innerHTML = '';
 
-    // Score banner
+    // ── compact verdict ───────────────────────────────────────────────────────
+    const ai      = window._lastAlignmentInfo || {};
+    const cutoff  = (ai.cutoff_m != null) ? Number(ai.cutoff_m) : 10.0;
+    const finalIdx = pairsToShow.findIndex(p => p && p._nnInjected);
+    const finalPair = finalIdx >= 0 ? pairsToShow[finalIdx] : null;
+    const fmtD = (p) => (p && p.distance_m != null) ? `${Number(p.distance_m).toFixed(1)} m` : 'n/a';
+    const pct  = (p) => (p && typeof p.confidence === 'number') ? `${(p.confidence * 100).toFixed(0)}%` : null;
+
     if (userGuess !== null) {
-        let bannerClass, bannerHtml;
-        if (truMatchIdx !== null) {
-            if (userGuess === truMatchIdx) {
-                bannerClass = 'correct';
-                if (modelPickIdx !== null && modelPickIdx !== truMatchIdx) {
-                    const modelConfText = Number.isFinite(modelPickConfidence)
-                        ? ` (${(modelPickConfidence * 100).toFixed(0)}% confidence)`
-                        : '';
-                    bannerHtml = `Correct. Option ${userGuess + 1} is the true match. The AI's top-confidence match was Option ${modelPickIdx + 1}${modelConfText}.`;
-                } else if (modelPickIdx === null) {
-                    bannerHtml = `Correct. Option ${userGuess + 1} is the true match, and the AI did not identify a match.`;
-                } else {
-                    bannerHtml = `Correct! Option ${userGuess + 1} is the true match.`;
-                }
-            } else {
-                bannerClass = 'incorrect';
-                bannerHtml = `The true match is Option ${truMatchIdx + 1}. You picked Option ${userGuess + 1}.`;
-            }
-        } else if (modelPickIdx !== null && userGuess === modelPickIdx) {
-            // No true match exists — both user and model picked the same option, but it's a false positive
-            bannerClass = 'incorrect';
-            bannerHtml = `You agreed with the model (both picked Option ${userGuess + 1}), but none of the pairs is the true match, this is a <strong>False Positive</strong>.`;
-        } else if (modelPickIdx !== null) {
-            // No true match exists — model picked one option, user picked a different one; both are wrong
-            bannerClass = 'incorrect';
-            bannerHtml = `The model predicted Option ${modelPickIdx + 1} (a False Positive). You picked Option ${userGuess + 1}. Neither is the true match.`;
-        } else {
-            bannerClass = 'no-pick';
-            bannerHtml = `The model found no match. You picked Option ${userGuess + 1}.`;
-        }
+        const right = (truMatchIdx !== null && userGuess === truMatchIdx);
         const banner = document.createElement('div');
-        banner.className = `game-score-banner ${bannerClass}`;
-        banner.innerHTML = bannerHtml;
+        banner.className = `game-score-banner ${right ? 'correct' : (truMatchIdx === null ? 'no-pick' : 'incorrect')}`;
+        banner.textContent = right ? `✓ Correct: Option ${userGuess + 1}`
+            : (truMatchIdx !== null ? `✗ The match is Option ${truMatchIdx + 1}` : 'No true match among these options');
         classifierSection.appendChild(banner);
     }
 
-    // Per-pair summary table
+    // which step found the true match?
+    const stages = document.createElement('div');
+    stages.className = 'step-verdicts';
+    const line = (ok, text) => `<div class="step-verdict ${ok ? 'ok' : 'no'}"><span class="sv-mark">${ok ? '✓' : '✗'}</span><div class="sv-text">${text}</div></div>`;
+    let s3FoundIt = false;
+    if (truMatchIdx !== null) {
+        const tp = pairsToShow[truMatchIdx];
+        const c  = pct(tp);
+        s3FoundIt = tp.prediction !== undefined ? tp.prediction === 1 : (typeof tp.confidence === 'number' && tp.confidence >= decisionThreshold);
+        stages.innerHTML += line(s3FoundIt, c == null ? '<b>Step 3</b> classifier: never scored it (not in the Step 2 shortlist)'
+                                                       : `<b>Step 3</b> classifier: ${s3FoundIt ? 'found it' : 'missed it'} (${c})`);
+    }
+    // what the classifier DID pick (highest confidence among the pairs it scored)
+    // what Step 3 scored = the Step 2 shortlist (kept separately from the Step 4 view)
+    const scoredSource = (compWin && compWin._pairSets && compWin._pairSets.blocking) || pairs || [];
+    const scored = scoredSource.filter(p => p && typeof p.confidence === 'number');
+    if (scored.length && !s3FoundIt) {
+        const top = scored.reduce((a, b) => (b.confidence > a.confidence ? b : a));
+        if (Number(top.true_label) !== 1) {
+            const dd = top.distance_m != null ? `, ${Number(top.distance_m).toFixed(0)} m away` : '';
+            stages.innerHTML += line(false, `<b>Step 3</b> top pick: ${(top.confidence * 100).toFixed(0)}% for a wrong building${dd}`);
+        }
+    }
+    if (finalPair) {
+        const dNum = finalPair.distance_m != null ? Number(finalPair.distance_m) : null;
+        const within = dNum != null && dNum <= cutoff;
+        const isTrue = Number(finalPair.true_label) === 1;
+        const nTrue = (pairs || []).filter(p => p && Number(p.true_label) === 1 && p._nnInjected).length;
+        stages.innerHTML += line(within && isTrue,
+            nTrue > 1 ? `<b>Step 4</b> alignment: matched <b>${nTrue}</b> index buildings (one candidate = a collapsed row)`
+            : within ? (isTrue ? `<b>Step 4</b> alignment: matched it (${fmtD(finalPair)})`
+                               : `<b>Step 4</b> alignment: picked another building (${fmtD(finalPair)})`)
+                     : `<b>Step 4</b> alignment: nearest is ${fmtD(finalPair)} away (cutoff ${cutoff} m)`);
+    }
+    if (stages.innerHTML) classifierSection.appendChild(stages);
+
+    // ── per-option table (short) ──────────────────────────────────────────────
     const table = document.createElement('div');
     table.style.cssText = 'font-size:12px;width:100%;';
-
-    // Find the spatial-NN (final pipeline) pick — it's the slide tagged
-    // _nnInjected by the View-Pairs onclick. After Step 4 this IS the
-    // pipeline's final match for this cand. Before Step 4 (hybrid mode) the
-    // tag is absent and we fall back to the model-pick column only.
-    const finalIdx = pairsToShow.findIndex(p => p && p._nnInjected);
-    const finalDistance = (finalIdx >= 0 && pairsToShow[finalIdx].distance_m != null)
-        ? Number(pairsToShow[finalIdx].distance_m).toFixed(2) + ' m' : null;
-
-    // Banner naming the pipeline's final pick. Decision is purely distance-based:
-    // the 1-NN is the final pick; if it's beyond the cutoff distance the
-    // spatial step considers it unreliable, otherwise it's confirmed.
-    if (finalIdx >= 0) {
-        const finalPair = pairsToShow[finalIdx];
-        const ai        = window._lastAlignmentInfo || {};
-        const cutoff    = (ai.cutoff_m != null) ? Number(ai.cutoff_m) : 7.0;
-        const d         = (finalPair.distance_m != null) ? Number(finalPair.distance_m) : null;
-        const dTxt      = (d != null) ? `${d.toFixed(2)} m` : 'n/a';
-        const within    = (d != null) && (d <= cutoff);
-        const banner    = document.createElement('div');
-        banner.className = `final-match-banner ${within ? 'accepted' : 'rejected'}`;
-        const detail = within
-            ? `Distance <strong>${dTxt}</strong> — within the ${cutoff} m cutoff distance, match is confirmed.`
-            : `Distance <strong>${dTxt}</strong> — beyond the ${cutoff} m cutoff distance, the nearest building is too far to be a reliable match.`;
-        banner.innerHTML = `⭐ <strong>Pipeline's final pick:</strong> Option ${finalIdx + 1} — Index <code>${finalPair.index_id}</code>. ${detail}`;
-        classifierSection.appendChild(banner);
-    }
-
-    // Header row — adds Distance + Final Pick columns when post-align data
-    // is present. The pipeline's final pick is decided purely by distance
-    // (the 1-NN within the cutoff), so we surface the distance directly
-    // rather than the derived final_score.
-    const cutoffForLabel = (window._lastAlignmentInfo && window._lastAlignmentInfo.cutoff_m) || 10.0;
-    const gridCols = 'display:grid;grid-template-columns:0.9fr 1.5fr 0.8fr 0.9fr 1.0fr 0.9fr;gap:6px;';
+    const gridCols = 'display:grid;grid-template-columns:1.1fr 1fr 1fr 0.9fr;gap:6px;';
     const header = document.createElement('div');
     header.style.cssText = `${gridCols}padding:3px 2px 5px;border-bottom:2px solid #e2e8f0;font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;`;
-    header.innerHTML = `<span>Option</span><span>Model Prediction (threshold: ${thresholdPct})</span><span>Confidence</span><span>True Label</span><span title="Post-alignment distance between this option and the candidate, in metres.">Distance</span><span>Final Pick</span>`;
+    header.innerHTML = '<span>Option</span><span>Step 3</span><span>Step 4</span><span>True?</span>';
     table.appendChild(header);
 
     pairsToShow.forEach((pair, i) => {
         const pred = pair.prediction !== undefined ? pair.prediction : (pair.confidence > 0.5 ? 1 : 0);
         const tl   = pair.true_label !== undefined && pair.true_label !== null ? pair.true_label : null;
-        const predColor = pred === 1 ? '#22c55e' : '#94a3b8';
-        const tlColor   = tl === 1 ? '#22c55e' : (tl === 0 ? '#f97316' : '#94a3b8');
-        const confPct   = pair.confidence !== undefined ? `${(pair.confidence * 100).toFixed(0)}%` : '—';
-        const isUserPick = userGuess === i ? ' (Your Pick)' : '';
-        const isFinal = (i === finalIdx);
-        const rowBg = isFinal ? 'background:#fffbe6;' : '';
-        const row = document.createElement('div');
-        row.style.cssText = `${gridCols}align-items:center;padding:5px 4px;border-bottom:1px solid #f0f0f0;cursor:pointer;${rowBg}`;
-        const predictionLabel = pred === 1
-            ? `Match (>= ${thresholdPct})`
-            : `No (< ${thresholdPct})`;
-        // Distance cell — the underlying number the spatial step ranks on.
-        let distanceCell;
-        if (pair.distance_m == null) {
-            distanceCell = '<span style="color:#cbd5e1">—</span>';
-        } else {
+        const c    = pct(pair);
+        const step3 = c == null ? '<span style="color:#94a3b8;font-size:11px" title="Step 2 did not shortlist this building, so the classifier never scored it">not scored</span>'
+            : `<span style="color:${pred === 1 ? '#16a34a' : '#94a3b8'}"><strong>${c}</strong> ${pred === 1 ? '✓' : '✗'}</span>`;
+        let step4 = '<span style="color:#cbd5e1">—</span>';
+        if (pair.distance_m != null) {
             const dNum = Number(pair.distance_m);
-            const within = dNum <= cutoffForLabel;
-            const colour = within ? '#15803d' : '#b45309';
-            distanceCell = `<span style="color:${colour}" title="${within ? 'Within' : 'Beyond'} the ${cutoffForLabel} m cutoff distance"><strong>${dNum.toFixed(2)} m</strong></span>`;
+            step4 = `<span style="color:${dNum <= cutoff ? '#15803d' : '#b45309'}"><strong>${dNum.toFixed(1)} m</strong></span>`;
         }
-        // Final Pick decision = distance against cutoff (same rule the banner
-        // uses). Don't read predicted_label here: it's null for the NN-only
-        // pick when it wasn't classified by XGBoost, which would wrongly
-        // render as "too far" even when the distance is well within cutoff.
-        let finalCell;
-        if (!isFinal) {
-            finalCell = '<span style="color:#cbd5e1">—</span>';
-        } else if (pair.distance_m != null && Number(pair.distance_m) <= cutoffForLabel) {
-            finalCell = `<span title="Pipeline's final pick — within ${cutoffForLabel} m cutoff distance">⭐ confirmed</span>`;
-        } else {
-            finalCell = `<span title="Pipeline's final pick — beyond ${cutoffForLabel} m cutoff distance">⭐ too far</span>`;
-        }
+        const truth = tl === 1 ? '<strong style="color:#16a34a">✓ match</strong>' : (tl === 0 ? '<span style="color:#f97316">✗</span>' : '—');
+        const row = document.createElement('div');
+        row.style.cssText = `${gridCols}align-items:center;padding:5px 4px;border-bottom:1px solid #f0f0f0;cursor:pointer;${i === finalIdx ? 'background:#fffbe6;' : ''}`;
         row.innerHTML = `
-            <span style="font-weight:600;color:#555;">Opt ${i + 1}${isUserPick}</span>
-            <span>Model: <strong style="color:${predColor}">${predictionLabel}</strong></span>
-            <span>${confPct}</span>
-            <span>True: <strong style="color:${tlColor}">${tl === 1 ? 'Match' : tl === 0 ? 'No' : '—'}</strong></span>
-            <span>${distanceCell}</span>
-            <span>${finalCell}</span>`;
-        // clicking a row navigates the carousel to that option
+            <span style="font-weight:600;color:#555;">${i + 1}${userGuess === i ? ' (you)' : ''}${i === finalIdx ? ' ⭐' : ''}</span>
+            <span>${step3}</span><span>${step4}</span><span>${truth}</span>`;
         row.addEventListener('click', () => { if (compWin && compWin._goTo) compWin._goTo(i); });
         row.addEventListener('mouseenter', () => row.style.background = '#f8fafc');
-        row.addEventListener('mouseleave', () => row.style.background = '');
+        row.addEventListener('mouseleave', () => row.style.background = i === finalIdx ? '#fffbe6' : '');
         table.appendChild(row);
     });
     classifierSection.appendChild(table);
+    const legend = document.createElement('div');
+    legend.style.cssText = 'font-size:10px;color:#94a3b8;margin-top:4px;';
+    legend.textContent = '⭐ = the pipeline\'s final match (Step 4)';
+    classifierSection.appendChild(legend);
 
     // ── "Show Matches on Map" button ──────────────────────────────────────────
     const backBtn = document.createElement('button');
@@ -3320,15 +3423,33 @@ function showClassifierResultsInComparisonWindow(candidateBuildingId, pairs, use
         closeBkafiComparisonWindow();
         window._keepBuildingMarkers = false;
         closeBuildingProperties();
-        // Fly to candidate building so markers are visible
-        if (window.viewer) {
-            const candidateEntity = window.viewer.findEntityByBuildingId(candidateBuildingId);
-            if (candidateEntity) {
-                window.viewer.viewer.flyTo(candidateEntity, {
-                    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 300)
-                });
+        // On a phone the map lives in the slide-up "3D Viewer" panel, which was closed when the building
+        // was selected: open it again so the markers are actually visible (on desktop the map is already there).
+        const onPhone = isMobileView();
+        if (onPhone) openMobilePanel('viewer-section', '3D Viewer');
+        // Fit the camera to the markers just placed. After Step 4 the candidate sits on its matches, so it is
+        // part of the view; before Step 4 (Step 3 pairs) the candidate is still in its own, unaligned frame
+        // far from the index buildings, so the view is fitted to the index pairs only.
+        const flyToMarkers = () => {
+            const v = window.viewer;
+            if (!v || !v.viewer) return;
+            const aligned = !!(window.pipelineState && window.pipelineState.step4Completed);
+            const pts = (v.buildingMarkers || [])
+                .filter(m => m.markerPosition && (aligned || String(m.markerBuildingId) !== String(candidateBuildingId)))
+                .map(m => m.markerPosition);
+            if (!pts.length) {
+                const candidateEntity = v.findEntityByBuildingId(candidateBuildingId);
+                if (candidateEntity) v.viewer.flyTo(candidateEntity, { offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 300) });
+                return;
             }
-        }
+            const bs = Cesium.BoundingSphere.fromPoints(pts);
+            v.viewer.camera.flyToBoundingSphere(bs, {
+                duration: 1.6,
+                offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), Math.max(bs.radius * 2.6, 260)),
+            });
+        };
+        if (onPhone) setTimeout(flyToMarkers, 400);   // wait for the panel to open and the viewer to resize
+        else flyToMarkers();
     });
     classifierSection.appendChild(backBtn);
 }
