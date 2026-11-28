@@ -79,6 +79,9 @@ def alignment_matches_summary():
     payload = loaders.metrics_summary(cache_dir)
     if payload is None:
         return jsonify(error='metrics_summary.json missing (no same-ID pairs in blocking)'), 404
+    payload = dict(payload)
+    by_cand = loaders.matches_by_cand(cache_dir) or {}
+    payload['n_candidates'] = max((len(v) for v in by_cand.values() if isinstance(v, dict)), default=0)
     return jsonify(payload)
 
 
