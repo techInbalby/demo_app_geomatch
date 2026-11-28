@@ -29,8 +29,8 @@ from pipeline_stages import (
 
 
 DEMO_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_CANDS = os.path.join(DEMO_DIR, 'input_data', '10-248-580.city.json')
-DEFAULT_INDEX = os.path.join(DEMO_DIR, 'input_data', 'TheHague3D_Batch_07_Loosduinen_2022-08-08.json')
+DEFAULT_CANDS = os.path.join(DEMO_DIR, 'input_data', 'query-local-collapsed.city.json')
+DEFAULT_INDEX = os.path.join(DEMO_DIR, 'input_data', 'reference-lod22.city.json')
 DEFAULT_CACHE_ROOT = os.path.join(DEMO_DIR, 'output', 'cache_runs')
 
 

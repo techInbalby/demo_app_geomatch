@@ -62,8 +62,8 @@ def warm_cache_dir(cache_root):
     try:
         from tests.conftest import REPO_ROOT  # type: ignore  # self-ref ok
         import pipeline_stages
-        cands = REPO_ROOT / 'data' / 'source_a' / '10-248-580.city.json'
-        index = REPO_ROOT / 'data' / 'source_b' / 'TheHague3D_Batch_07_Loosduinen_2022-08-08.json'
+        cands = REPO_ROOT / 'data' / 'source_a' / 'query-local-collapsed.city.json'
+        index = REPO_ROOT / 'data' / 'source_b' / 'reference-lod22.city.json'
         if cands.exists() and index.exists():
             target = cache_root / pipeline_stages.compute_input_hash(str(cands), str(index))
     except Exception:
@@ -84,12 +84,12 @@ def warm_cache_dir(cache_root):
 @pytest.fixture(scope='session')
 def locked_inputs(repo_root):
     """Paths to the two locked CityJSON inputs the demo runs on."""
-    cands = repo_root / 'data' / 'source_a' / '10-248-580.city.json'
-    index = repo_root / 'data' / 'source_b' / 'TheHague3D_Batch_07_Loosduinen_2022-08-08.json'
+    cands = repo_root / 'data' / 'source_a' / 'query-local-collapsed.city.json'
+    index = repo_root / 'data' / 'source_b' / 'reference-lod22.city.json'
     if not cands.exists() or not index.exists():
         # Fall back to RawCitiesData layout (older deployments).
-        cands = repo_root / 'data' / 'RawCitiesData' / 'The Hague' / 'Source A' / '10-248-580.city.json'
-        index = repo_root / 'data' / 'RawCitiesData' / 'The Hague' / 'Source B' / 'TheHague3D_Batch_07_Loosduinen_2022-08-08.json'
+        cands = repo_root / 'data' / 'RawCitiesData' / 'The Hague' / 'Source A' / 'query-local-collapsed.city.json'
+        index = repo_root / 'data' / 'RawCitiesData' / 'The Hague' / 'Source B' / 'reference-lod22.city.json'
     return {'cands': cands, 'index': index}
 
 
