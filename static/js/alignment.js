@@ -86,28 +86,38 @@
     const np = ai && ai.n_anchor_pairs    != null ? ai.n_anchor_pairs : 'n/a';
     const co = ai && ai.cutoff_m          != null ? ai.cutoff_m + ' m' : 'n/a';
 
+    const pct = (x) => (typeof x === 'number' ? (x * 100).toFixed(1) + '%' : 'n/a');
+    const tile = (label, value) =>
+      `<div style="flex:1;min-width:0;text-align:center;background:#f1f5f9;border-radius:6px;padding:6px 2px;">` +
+      `<div style="font-size:15px;font-weight:700;color:#0f172a;line-height:1.1;">${value}</div>` +
+      `<div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;">${label}</div></div>`;
+    const row = (label, value) =>
+      `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;">` +
+      `<span style="color:#64748b;">${label}</span><strong>${value}</strong></div>`;
+    const head = (t) =>
+      `<div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin:10px 0 3px;">${t}</div>`;
+
     let metricsHtml = '';
     if (metrics && metrics.at_match_threshold) {
       const m = metrics.at_match_threshold;
       metricsHtml =
-        `<div style="margin-top:6px;">` +
-        `At matcher threshold <strong>${m.threshold}</strong>: ` +
-        `P=<strong>${m.precision}</strong> · R=<strong>${m.recall}</strong> · F1=<strong>${m.f1}</strong><br>` +
-        `TP=<strong>${m.tp}</strong> · FP=<strong>${m.fp}</strong> · FN=<strong>${m.fn}</strong>` +
+        `<div style="display:flex;gap:6px;margin-top:8px;">` +
+        tile('Precision', pct(m.precision)) + tile('Recall', pct(m.recall)) + tile('F1', pct(m.f1)) +
+        `</div>` +
+        head('Matches') +
+        row('True matches', m.tp) + row('False matches', m.fp) + row('Missed', m.fn) +
         (metrics.one_to_many && metrics.one_to_many.n_cands
-          ? `<br>One-to-many: <strong>${metrics.one_to_many.n_cands}</strong> candidates (collapsed rows) matched to <strong>${metrics.one_to_many.n_index}</strong> index buildings`
-          : '') +
-        `</div>`;
+          ? row('Collapsed rows', `${metrics.one_to_many.n_cands} candidates → ${metrics.one_to_many.n_index} buildings`)
+          : '');
     } else {
-      metricsHtml = `<div style="margin-top:6px;color:#888;">No same-ID ground truth in this run.</div>`;
+      metricsHtml = `<div style="margin-top:8px;color:#888;">No same-ID ground truth in this run.</div>`;
     }
 
     _setInfoCard(
-      `<strong>Geospatial alignment — results</strong><br>` +
-      `Mean residual: <strong>${mr}</strong> · ` +
-      `potential anchors: <strong>${np}</strong> · ` +
-      `cutoff: <strong>${co}</strong>` +
-      metricsHtml
+      `<div style="font-weight:700;font-size:13px;color:#0f172a;">Alignment results</div>` +
+      metricsHtml +
+      head('Alignment') +
+      row('Mean residual', mr) + row('Anchors used', np) + row('Distance cutoff', co)
     );
   }
 
