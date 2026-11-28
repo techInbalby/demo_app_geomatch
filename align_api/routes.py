@@ -6,6 +6,8 @@ inference pipeline. If the pipeline hasn't completed alignment yet, the routes
 return 409 Conflict so the frontend can prompt the user to run Step 4 first.
 """
 
+import os
+
 from flask import Blueprint, jsonify, request, send_file
 
 from . import loaders
@@ -25,7 +27,11 @@ def _ensure_aligned() -> tuple:
 
 @alignment_bp.route('/status', methods=['GET'])
 def alignment_status():
-    return jsonify(loaders.status())
+    payload = loaders.status()
+    # True when the inputs are pre-damaged/pre-transformed (DEMO_PREDAMAGED=1):
+    # the viewer then shows the candidates misaligned until Step 4 completes.
+    payload['predamaged'] = os.environ.get('DEMO_PREDAMAGED') == '1'
+    return jsonify(payload)
 
 
 @alignment_bp.route('/anchors', methods=['GET'])

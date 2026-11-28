@@ -27,12 +27,20 @@ def preprocess_files(
 ):
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
+    # Pre-damaged inputs (earthquake benchmark): keep simple buildings (a closed
+    # box has 6 surfaces) and prefer the solid over the LoD0 footprint when a
+    # parent and its part share an id. Off by default -> unchanged behaviour.
+    prefer_larger = False
+    if os.environ.get('DEMO_PREDAMAGED') == '1':
+        min_surfaces = int(os.environ.get('DEMO_MIN_SURFACES', '5'))
+        prefer_larger = True
+
     print(f"  reading cands: {os.path.basename(cands_file)}")
-    cands = _process_file((0, cands_file, 'cands', min_surfaces))
+    cands = _process_file((0, cands_file, 'cands', min_surfaces, prefer_larger))
     print(f"    -> {len(cands)} cand buildings")
 
     print(f"  reading index: {os.path.basename(index_file)}")
-    index = _process_file((0, index_file, 'index', min_surfaces))
+    index = _process_file((0, index_file, 'index', min_surfaces, prefer_larger))
     print(f"    -> {len(index)} index buildings")
 
     if not cands or not index:

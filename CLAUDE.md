@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Flask web app that runs the **3dSAGER inference pipeline live** end-to-end on two locked CityJSON inputs (Source A = candidates, Source B = index), with each UI step driving a Celery task that produces the next pipeline artifact. Step 4 ("Spatial alignment") shows the new `RigidAligner` story across four sub-stages: misaligned → anchors → transform applied → final matches.
+Flask web app that runs a coordinate-agnostic **entity-resolution inference pipeline live** end-to-end on two locked CityJSON inputs (Source A = candidates, Source B = index), with each UI step driving a Celery task that produces the next pipeline artifact. Step 4 ("Spatial alignment") is a single **Run Alignment** click: RANSAC rigid transform from high-confidence matches, spatial re-matching, then the candidate layer is recoloured and a results card (residual, P/R/F1) is shown. (Older docs/code comments mention four sub-stages 4a–4d; the UI no longer has them, only the `/api/alignment/buildings/colors?stage=4a..4d` route still exists.)
 
 The frontend uses CesiumJS (main 3D viewer) and Three.js (side-by-side building comparison), loaded via CDN — there is no JS build pipeline.
 
@@ -41,7 +41,15 @@ python demo_infrance_pipeline/inference.py                  # full pipeline up t
 python demo_infrance_pipeline/inference.py --stage classify # stop earlier
 ```
 
-**No test suite exists** in this repo — don't go looking for one.
+Tests (four layers: `tests/unit`, `tests/api`, `tests/integration`, `tests/ui`; see `tests/README.md`). They run in a one-off container based on the worker image:
+
+```bash
+scripts/run-tests.sh                  # unit + api (fast, ~3 s)
+scripts/run-tests.sh -m integration   # full pipeline E2E (slow)
+scripts/run-ui-tests.sh -v            # Playwright UI tests, needs the demo running
+```
+
+A few API/unit tests pin the locked Hague input file names (`10-248-580.city.json`, `TheHague3D_Batch_07_…`); they fail by design when `data/` holds other inputs such as the earthquake benchmark below.
 
 ## Architecture
 
@@ -51,7 +59,7 @@ Four-stage live pipeline driven by the existing Celery worker:
 Step 1 (Features)  → preprocess + properties      (≈30–60 s cold)
 Step 2 (BKAFI)     → blocking                     (≈seconds)
 Step 3 (Matches)   → classify  (pre-alignment)    (≈seconds)
-Step 4 (Alignment) → align + save + prebake       (≈seconds + 4 sub-stages)
+Step 4 (Alignment) → align + save + prebake       (≈seconds)
 ```
 
 - **Per-input-hash cache:** every stage's output lives at `results_demo/cache/<input_hash>/`, where `input_hash` is a 16-char SHA-256 prefix over the two input file paths + sizes + mtimes + a config version. Same inputs → instant cache HITs on re-runs; different inputs auto-bust the cache.
@@ -61,28 +69,39 @@ Step 4 (Alignment) → align + save + prebake       (≈seconds + 4 sub-stages)
 - **DisasterSimulator translation override:** demo runs read translation magnitude from `config_demo.DEMO_CRS_TRANSLATION_MAX` (default 500 m). The upstream ±100 km would put post-disaster cands outside the WGS84 projection's valid extent — the override keeps them visible.
 - **Building color coding** (in the 3D viewer, `static/js/cesium-cityjson-viewer.js:BUILDING_COLOR_MAP`):
   - Steps 1–3: blue / orange / yellow / green / red / darkgray (default → has features → has BKAFI → TP / FP / no-match)
-  - Step 4 sub-stages: `cand_misaligned` / `anchor_cand` / `anchor_index` / `false_negative` (plus reuse of `blue` and `green`/`red`/`darkgray` in 4d)
+  - Step 4 (final, `stage=4d`): `green` / `red` / `darkgray` plus `false_negative`. The extra map entries `cand_misaligned` / `anchor_cand` / `anchor_index` are only produced by the unused `4a`–`4c` colour stages.
 
 ## Key files
 
-- `app.py` (~1600 lines) — all legacy Flask routes + blueprint registrations. Single-file backend (refactor candidate).
-- `tasks.py` — `pipeline_run` Celery task + legacy `calculate_features` / `load_bkafi_results` (deprecated, kept for backward compat) + the legacy-bridging helpers (`_bridge_to_legacy` and friends).
+- `app.py` (~150 lines) — three pages (`/`, `/demo`, `/health`), blueprint registrations, one legacy job-status alias (`/api/jobs/<id>`). The routes live in per-topic blueprint packages (see `REFACTOR_STATUS.md`): `data_api/` (`/api/data`: file picker), `features_api/`, `bkafi_api/`, `building_api/`, `status_api/` (`/api/buildings/status`, `/api/classifier/summary`), plus shared helpers in `lib/` (`config.py`, `cache.py`, `id_utils.py`).
+- `tasks.py` — `pipeline_run` Celery task + legacy `calculate_features` (kept for backward compat) + the legacy-bridging helpers (`_bridge_to_legacy` and friends).
 - `pipeline/` — Flask blueprint at `/api/pipeline`: `start`, `status/<task_id>`, `manifest`, `cache`. Cache helpers in `pipeline/cache.py`.
-- `align_api/` — Flask blueprint at `/api/alignment`: `status`, `anchors`, `matches/by_cand`, `matches/summary`, `cityjson?stage=…`, `buildings/colors?stage=4a..4d`. Loaders cache file reads by mtime in `align_api/loaders.py`. (Package is named `align_api` rather than `alignment` to avoid colliding with `demo_infrance_pipeline/modules/alignment.py` on sys.path.)
+- `align_api/` — Flask blueprint at `/api/alignment`: `status` (also reports `predamaged`), `anchors`, `matches/by_cand`, `matches/summary`, `cityjson?stage=misaligned|aligned|damaged_heights`, `cand/<id>`, `cand/<id>/cityjson`, `buildings/colors?stage=4a..4d`. Loaders cache file reads by mtime in `align_api/loaders.py`. (Package is named `align_api` rather than `alignment` to avoid colliding with `demo_infrance_pipeline/modules/alignment.py` on sys.path.)
 - `demo_infrance_pipeline/` — self-contained inference pipeline bundle.
   - `pipeline_stages.py` — five cache-aware `stage_*` functions + `run_through(target_stage, …)`.
   - `inference.py` — thin CLI around `run_through`.
   - `modules/` — preprocess, properties, blocking, classify, RigidAligner, DisasterSimulator. `alignment.write_cands_cityjson` is the public CityJSON serializer.
   - `saved_models/` — committed; small XGBoost + BKAFI artifacts (~1 MB).
 - `static/js/pipeline_runner.js` — generic Celery-task poller (`PipelineRunner.start(stage, {onProgress, onComplete, onError})`).
-- `static/js/alignment.js` — Step 4 controller (`AlignmentStep.run / setSubStage / prev / next / toggleAutoAdvance / reset`). Each sub-stage fetches `/api/alignment/buildings/colors?stage=…` and recolors the misaligned / aligned layers.
-- `static/js/demo.js` — main frontend controller (~4500 lines, refactor candidate). Calls `PipelineRunner` from each step button.
+- `static/js/alignment.js` — Step 4 controller (`AlignmentStep.run / reset / reapplyColors`). One click runs the `alignment` stage, then fetches `/api/alignment/buildings/colors?stage=4d`, recolours the Source A layer and renders the results card. When `/api/alignment/status` reports `predamaged`, it first swaps the Source A layer for the aligned variant (`cityjson?stage=aligned`).
+- `static/js/demo.js` — main frontend controller (~3800 lines, refactor candidate). Calls `PipelineRunner` from each step button. Source A is always loaded from `/api/alignment/cityjson?stage=damaged_heights`.
+- `tests/` — pytest suite (unit / api / integration / ui); `scripts/run-tests.sh`, `scripts/run-ui-tests.sh`.
 - `static/js/cesium-cityjson-viewer.js`, `static/js/three-building-viewer.js` — the two 3D viewers.
 - `templates/demo.html` — main UI; `templates/index.html` — landing page.
 - `scripts/setup_demo_inputs.sh` — one-shot, idempotent input re-stager.
 - `scripts/prebake_cityjson.py` — build-time CRS transform; honors `DATA_DIR` and `EXTRA_PREBAKE_DIRS`.
 - `deploy/gunicorn.conf.py` — Gunicorn config (4 workers × 2 threads, 180 s timeout).
 - `docker-compose.yml` — defines `web` (host 5000 → container 5000), `worker`, `redis`.
+
+## Earthquake benchmark mode (`DEMO_PREDAMAGED=1`)
+
+Runs the demo on a pre-built synthetic earthquake benchmark (reference + already damaged, rotated, anonymised query) instead of the Hague pair. Lives on its own stack so the default demo is untouched.
+
+- `scripts/stage_earthquake_data.py --bundle <unzipped benchmark> --hague-dir "<repo>/data/RawCitiesData/The Hague" [--offset DX DY | --no-shift]` — replaces Source A/B in that data dir (run it only on a scratch/worktree copy). It restores real building ids on the query **for scoring only** (the matcher uses geometry), sets EPSG:7415 and places the query ~1.5 km from the reference (viewer-only placement; rotation is kept for RANSAC to recover), writes `data/RawCitiesData/The Hague/_predamaged_sidecar/` (`disaster_log.json` with the ground-truth R/t, `damaged_heights_only_cands.json` = candidates as the model sees them) and prebakes all viewer files.
+- With the flag set, `tasks.pipeline_run` forces `apply_disaster=False` (DisasterSimulator would damage/rotate twice) and `stage_preprocess` copies the sidecar files into the run's cache dir (`_seed_predamaged_sidecar`).
+- Viewer: Steps 1–3 show the candidates offset and rotated; after Step 4 `alignment.js` swaps the layer for the aligned variant so it snaps onto the index.
+- Stack: `docker compose -p eq_demo -f docker-compose.eq.yml up -d --build` → http://127.0.0.1:5001/demo (own redis, results in `results_demo_eq/`). Remove with `docker compose -p eq_demo -f docker-compose.eq.yml down -v`.
+- Observed on the benchmark (all 864 building ids, min 5 surfaces): see the numbers printed by the alignment results card; in a scratch run rotation error ≈ 0.05°, mean residual ≈ 1.4 m, 862 TP / 2 FP / 2 FN (P = R ≈ 0.998). With the default filter (min 10 surfaces) only 467 buildings are processed and the result is P = R = 1.0. Post-alignment spatial re-matching is easy here because footprints are unchanged in this scenario, so it does not show robustness to footprint destruction.
 
 ## Environment variables
 
@@ -96,12 +115,17 @@ Read by `app.py`, `deploy/gunicorn.conf.py`, and `scripts/prebake_cityjson.py`:
 - `GUNICORN_WORKERS`, `GUNICORN_THREADS`, `GUNICORN_TIMEOUT`, `GUNICORN_BIND`, `GUNICORN_MAX_REQUESTS`, `GUNICORN_MAX_REQUESTS_JITTER`
 - `DATA_DIR` (default `/app/data` in Docker)
 - `EXTRA_PREBAKE_DIRS` (comma-separated list; default `<repo>/results_demo/cache`)
+- `DEMO_PREDAMAGED` (default unset; `1` = inputs are already damaged/transformed, see "Earthquake benchmark mode"). Must be set on **both** `web` and `worker`.
+- `DEMO_MIN_SURFACES` (default `5`, only read when `DEMO_PREDAMAGED=1`): minimum surfaces per building.
 
 ## Gotchas
 
 - Source A and Source B directories follow the **inference pipeline's convention** — Source A = cands, Source B = index. The demo is locked to one CityJSON per source (`scripts/setup_demo_inputs.sh` enforces this).
-- The legacy confidence cutoff `CONFIDENCE_THRESHOLD = 0.5` is hardcoded at `app.py:37` and `tasks._LEGACY_THRESHOLD`; the alignment match threshold is **0.40** (`pipeline_stages.DEFAULT_MATCH_THRESHOLD`) — not the source-paper's 0.65. We tuned downward because the demo uses a 500 m DisasterSim translation (vs. the source paper's ±100 km, which would put cands outside the WGS84 projection's valid extent and break viewer sub-stage 4a). In the 500 m regime the look-alikes the classifier surfaces stay spatially closer to real index buildings, compressing the score distribution; the actual demo-regime peak F1 sits at 0.40 (F1 ≈ 0.86, P ≈ 0.77, R ≈ 0.96 on the locked Hague inputs). Don't "fix" this by raising it back — that's how you get F1 ≈ 0.77 advertised on a pipeline that actually works fine.
+- The legacy confidence cutoff `CONFIDENCE_THRESHOLD = 0.5` is hardcoded at `lib/config.py:37` and `tasks._LEGACY_THRESHOLD`; the alignment match threshold is **0.40** (`pipeline_stages.DEFAULT_MATCH_THRESHOLD`) — not the source-paper's 0.65. We tuned downward because the demo uses a 500 m DisasterSim translation (vs. the source paper's ±100 km, which would put cands outside the WGS84 projection's valid extent and break the viewer). In the 500 m regime the look-alikes the classifier surfaces stay spatially closer to real index buildings, compressing the score distribution; the actual demo-regime peak F1 sits at 0.40 (F1 ≈ 0.86, P ≈ 0.77, R ≈ 0.96 on the locked Hague inputs). Don't "fix" this by raising it back — that's how you get F1 ≈ 0.77 advertised on a pipeline that actually works fine.
 - Aligned CityJSON keys are `bag_<id>` (e.g. `bag_0518100000208854`); `matches.csv` and `anchor_pairs.json` use the **raw** numeric ID. The Cesium viewer's `idMapping` resolves both, and `alignment/loaders.build_sub_stage_colors` keys responses by raw IDs.
 - `RigidAligner._write_cityjson` writes to `config.FilePaths.results_path`; `stage_align` overrides this to the run's cache_dir for the duration of `aligner.run()`. Single-worker assumption (fine for the demo today).
 - The first cold pipeline run takes ~1–3 min. `PipelineRunner` polls `/api/pipeline/status` every 500 ms and surfaces `{stage, message, elapsed_s}` so the UI shows a live label, not a static spinner.
+- `anchor_pairs.json` is empty (`n_anchors: 0`) in the default post-align-blocking mode (the 1-NN pool has no geometric score, so nothing passes the 0.8 filter); the anchor count actually used by RANSAC is `alignment_info.json:n_anchor_pairs`. `/api/alignment/anchors` is therefore empty too.
+- The aligner's "translation error" log line is relative to the coordinate origin, so it is dominated by (rotation error × distance from origin) for RD coordinates (~458 km). Judge alignment by rotation error and `mean_residual_m`, not by that line.
+- By default preprocessing keeps only buildings with ≥ 10 surfaces (`min_surfaces=10`); everything else is dropped from the pipeline entirely (not featurized, matched or aligned). It also removes the 1-surface LoD0 footprints that share an id with their BuildingPart. With `DEMO_PREDAMAGED=1` the minimum is `DEMO_MIN_SURFACES` (default 5; a closed box has 6) and the solid wins an id collision (`_process_file(..., prefer_larger=True)`). Just lowering the minimum without `prefer_larger` makes feature computation fail (QHull error on flat footprints) and the worker pool hang.
 - `__pycache__/`, `logs/`, and `results_demo/cache/` are runtime artifacts. `results_demo/`, `data/`, `saved_model_files/`, and `*.zip` are gitignored.

@@ -1,0 +1,33 @@
+# Isolated stack for the earthquake benchmark. Does not touch the main demo
+# (port 5000). Start:  docker compose -p eq_demo -f docker-compose.eq.yml up -d --build
+# Stop/remove:         docker compose -p eq_demo -f docker-compose.eq.yml down -v
+services:
+  web:
+    build: .
+    image: eq_demo_app
+    container_name: eq_demo_web
+    env_file: [.env]
+    ports: ["127.0.0.1:5001:5000"]
+    volumes: ["./results_demo_eq:/app/results_demo"]
+    environment:
+      - FLASK_APP=app.py
+      - REDIS_URL=redis://redis:6379/0
+      - CACHE_TTL_SECONDS=21600
+      - GUNICORN_WORKERS=2
+      - GUNICORN_THREADS=2
+      - GUNICORN_TIMEOUT=180
+      - DEMO_PREDAMAGED=1
+    depends_on: [redis]
+  worker:
+    image: eq_demo_app
+    container_name: eq_demo_worker
+    command: celery -A tasks.celery worker --loglevel=info --concurrency=1
+    volumes: ["./results_demo_eq:/app/results_demo"]
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CACHE_TTL_SECONDS=21600
+      - DEMO_PREDAMAGED=1
+    depends_on: [redis]
+  redis:
+    image: redis:7-alpine
+    container_name: eq_demo_redis

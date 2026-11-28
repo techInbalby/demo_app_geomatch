@@ -125,8 +125,29 @@
     if (window.pipelineState) window.pipelineState.step4Completed = false;
   }
 
+  // Pre-damaged inputs only (status.predamaged): until now the candidates were
+  // drawn where the model saw them (rotated + shifted). Replace that layer by
+  // the aligned variant so it visibly snaps onto the index.
+  async function _snapToAlignedIfPredamaged() {
+    let st = null;
+    try { st = await _fetchJson('/api/alignment/status'); } catch (e) { return; }
+    if (!st || !st.predamaged || !window.viewer) return;
+    const layer = _findCandLayer();
+    if (!layer) return;
+    window.viewer.removeLayer(layer);
+    window.viewer.loadCityJSON(layer, {
+      append: true, source: 'A', url: '/api/alignment/cityjson?stage=aligned',
+    });
+    const t0 = Date.now();
+    await new Promise((r) => setTimeout(r, 300));
+    while (window.viewer.isLoading && Date.now() - t0 < 60000) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+
   async function _onAlignmentDone() {
     try {
+      await _snapToAlignedIfPredamaged();
       await _applyColors();
       await _renderSummary();
     } catch (e) {

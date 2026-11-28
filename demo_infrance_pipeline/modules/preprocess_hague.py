@@ -155,7 +155,11 @@ def _standardize_key(raw_key, source_type=None):
 # ---------------------------------------------------------------------------
 
 def _process_file(args):
-    file_idx, file_path, source_type, min_surfaces = args
+    # Optional 5th element `prefer_larger`: when a parent Building and its
+    # BuildingPart standardize to the same id, keep the entry with MORE surfaces
+    # (the solid) instead of whichever appears last in the file. Off by default.
+    file_idx, file_path, source_type, min_surfaces, *_rest = args
+    prefer_larger = bool(_rest[0]) if _rest else False
     print(f"  [{source_type}] file {file_idx}: {os.path.basename(file_path)}")
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
@@ -188,6 +192,9 @@ def _process_file(args):
         except Exception:
             continue
         if mesh_data is not None:
+            if (prefer_larger and std_key in partial
+                    and len(partial[std_key]['polygon_mesh']) >= len(mesh_data['polygon_mesh'])):
+                continue
             partial[std_key] = mesh_data
 
     return partial
