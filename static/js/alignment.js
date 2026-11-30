@@ -110,7 +110,7 @@
         head('Matches') +
         row('True matches', m.tp) + row('False matches', m.fp) + row('Missed', m.fn) +
         (metrics.one_to_many && metrics.one_to_many.n_cands
-          ? row('Collapsed rows', `${metrics.one_to_many.n_cands} candidates → ${metrics.one_to_many.n_index} buildings`)
+          ? row('Merged matches', `${metrics.one_to_many.n_cands} candidates → ${metrics.one_to_many.n_index} buildings`)
           : '');
     } else {
       metricsHtml = `<div style="margin-top:8px;color:#888;">No same-ID ground truth in this run.</div>`;
