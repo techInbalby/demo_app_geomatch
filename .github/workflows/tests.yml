@@ -13,6 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Create empty .env (gitignored, but referenced by docker-compose.yml)
+        run: touch .env
+
       - name: Build worker image (cached)
         run: docker compose build worker
 
@@ -46,6 +49,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
+
+      - name: Create empty .env (gitignored, but referenced by docker-compose.yml)
+        run: touch .env
 
       - name: Build + start full stack
         run: docker compose up -d --build
