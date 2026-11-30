@@ -17,7 +17,12 @@ cd "$(dirname "$0")/.."
 # A named volume keeps pip's cache + the installed dev-deps across runs so
 # we don't reinstall pytest etc. every invocation.
 PIP_VOLUME=demo_3dsager_test_pip
-TEST_IMAGE=demo_app_3dsager-worker
+# Compose names the image/network after the checkout directory (or
+# COMPOSE_PROJECT_NAME), so derive them instead of hardcoding the local name;
+# a checkout called e.g. demo_app_geomatch (CI) gets different names.
+PROJECT="${COMPOSE_PROJECT_NAME:-$(basename "$(pwd)" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')}"
+TEST_IMAGE="${TEST_IMAGE:-${PROJECT}-worker}"
+TEST_NETWORK="${TEST_NETWORK:-${PROJECT}_default}"
 
 # Build the worker image if missing (cheap when it's already there).
 docker image inspect "$TEST_IMAGE" >/dev/null 2>&1 || docker compose build worker
@@ -25,7 +30,7 @@ docker image inspect "$TEST_IMAGE" >/dev/null 2>&1 || docker compose build worke
 # Run with the repo bind-mounted, redis service available, REDIS_URL pointing
 # at the compose redis (works whether or not a worker is currently up).
 exec docker run --rm -i \
-    --network demo_app_3dsager_default \
+    --network "$TEST_NETWORK" \
     -v "$(pwd):/app" \
     -v "${PIP_VOLUME}:/usr/local/lib/python-extra" \
     -e REDIS_URL=redis://demo_app_3dsager_redis:6379/0 \
