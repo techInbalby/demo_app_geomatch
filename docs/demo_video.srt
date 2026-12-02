@@ -218,11 +218,15 @@ of every building, so precision and recall are exact.
 Precision 99%, recall 100%.
 
 50
-00:04:01,551 --> 00:04:06,391
+00:04:00,391 --> 00:04:02,101
+These are the numbers of this scenario.
+
+51
+00:04:03,651 --> 00:04:08,491
 Every decision can be inspected,
 from features to blocking to the final match.
 
-51
-00:04:06,671 --> 00:04:12,251
+52
+00:04:08,771 --> 00:04:14,351
 Geometry finds the anchors, alignment fixes
 the rest, and it all runs live in your browser.
