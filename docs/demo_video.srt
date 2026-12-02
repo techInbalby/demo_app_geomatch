@@ -1,0 +1,228 @@
+1
+00:00:01,200 --> 00:00:07,140
+After an earthquake, rescue teams must match
+a new 3D scan against the existing city model,
+
+2
+00:00:07,160 --> 00:00:10,520
+to see which buildings still stand and which were damaged.
+
+3
+00:00:11,280 --> 00:00:14,860
+There is often no reliable GPS and no shared coordinates.
+
+4
+00:00:15,700 --> 00:00:21,480
+This demo supports that post-disaster assessment
+live, from building shape alone, in 4 steps.
+
+5
+00:00:23,230 --> 00:00:26,210
+After an earthquake, a drone scans the city.
+
+6
+00:00:26,590 --> 00:00:31,210
+But the ground positioning infrastructure may be damaged,
+the signal may be disturbed,
+
+7
+00:00:31,410 --> 00:00:35,010
+and the drone may be deployed in a hurry,
+without calibration.
+
+8
+00:00:35,230 --> 00:00:37,110
+The result is a blind scan.
+
+9
+00:00:37,410 --> 00:00:41,710
+It has no valid coordinate system,
+only arbitrary local coordinates.
+
+10
+00:00:42,110 --> 00:00:46,310
+It shows the same neighbourhood as the city model,
+but it does not line up with it.
+
+11
+00:00:46,550 --> 00:00:48,720
+So, we cannot match buildings by location.
+
+12
+00:00:48,750 --> 00:00:51,510
+We have to recognize them by their shape.
+
+13
+00:00:52,910 --> 00:00:54,730
+In the demo we have two layers.
+
+14
+00:00:55,470 --> 00:01:01,230
+In teal is the index: the city model of The Hague
+from before the earthquake, with correct coordinates.
+
+15
+00:01:01,990 --> 00:01:05,910
+In blue are the candidates: a new scan taken after the earthquake.
+
+16
+00:01:06,450 --> 00:01:08,310
+It has no valid coordinate system.
+
+17
+00:01:08,790 --> 00:01:15,630
+We placed it at an arbitrary spot next to the index, only so
+you can see both layers, so it floats and does not line up.
+
+18
+00:01:16,090 --> 00:01:19,370
+The earthquake damage is simulated,
+not captured from real destruction.
+
+19
+00:01:21,190 --> 00:01:22,630
+The simulation has levels.
+
+20
+00:01:23,530 --> 00:01:25,850
+Some buildings stay intact, and serve as anchors.
+
+21
+00:01:26,830 --> 00:01:34,890
+Others are mildly, moderately or severely damaged: squashed and
+leaning sideways, so their shape changes, not only their height.
+
+22
+00:01:35,510 --> 00:01:38,850
+And a whole row can collapse into a single pile of rubble.
+
+23
+00:01:40,420 --> 00:01:45,700
+On top of that, the scan has no building identifiers,
+and the buildings themselves changed.
+
+24
+00:01:46,520 --> 00:01:49,240
+This one lost most of its height, and spread wider.
+
+25
+00:01:49,860 --> 00:01:52,540
+The index has 864 buildings.
+
+26
+00:01:53,020 --> 00:01:59,120
+The scan has only 680 candidates, because each
+collapsed row of buildings became a single pile.
+
+27
+00:01:59,780 --> 00:02:02,400
+Those buildings no longer exist as buildings.
+
+28
+00:02:04,390 --> 00:02:06,089
+3 steps prepare the match.
+
+29
+00:02:06,629 --> 00:02:10,489
+Step 1 extracts geometric features that do not depend on location.
+
+30
+00:02:11,209 --> 00:02:14,869
+Step 2 shortlists a few look-alike buildings for each candidate.
+
+31
+00:02:15,041 --> 00:02:17,821
+Step 3 scores every pair with a classifier.
+
+32
+00:02:18,871 --> 00:02:26,891
+Step 4 uses the confident matches as anchors, recovers the
+rotation and shift, and snaps the candidates onto the city model.
+
+33
+00:02:27,951 --> 00:02:33,971
+With the index layer transparent, we see the
+difficulty: the original building was far taller.
+
+34
+00:02:34,233 --> 00:02:38,553
+Matching cannot rely on identifiers, on location, or on exact shape.
+
+35
+00:02:39,653 --> 00:02:41,253
+Many buildings have look-alikes.
+
+36
+00:02:41,673 --> 00:02:49,413
+For this candidate, the classifier scores an almost identical
+building at 99%, and the right one is not even in its shortlist.
+
+37
+00:02:50,073 --> 00:02:55,473
+Only after alignment, by position, is the
+correct building found, within 30 centimetres.
+
+38
+00:02:57,303 --> 00:03:00,163
+A whole row of buildings can fall into one pile.
+
+39
+00:03:00,963 --> 00:03:05,683
+No single building matches it, and the classifier
+does not score the row's buildings at all.
+
+40
+00:03:06,183 --> 00:03:12,423
+After alignment, the pile sits on top of the 7 buildings
+of its row, and is linked to all of them at once.
+
+41
+00:03:13,003 --> 00:03:17,563
+They do not look alike, and that is the
+point: now you can see what happened.
+
+42
+00:03:18,103 --> 00:03:20,963
+There was a row of buildings, and now there is a pile.
+
+43
+00:03:22,533 --> 00:03:25,433
+The demo is a web application running in Docker.
+
+44
+00:03:26,033 --> 00:03:28,513
+You can change the number of neighbours and the distance cutoff,
+
+45
+00:03:28,793 --> 00:03:34,431
+run all the steps at once or one by one,
+and compare any candidate with its options side by side.
+
+46
+00:03:35,521 --> 00:03:41,441
+In the end, every one of the 864 index
+buildings is matched to its true candidate.
+
+47
+00:03:42,241 --> 00:03:48,801
+The pipeline also adds 9 false matches: extra neighbouring
+buildings attached to a candidate that overlaps several.
+
+48
+00:03:49,481 --> 00:03:55,761
+Because the damage is simulated, we know the true match
+of every building, so precision and recall are exact.
+
+49
+00:03:56,661 --> 00:04:00,101
+Precision 99%, recall 100%.
+
+50
+00:04:01,551 --> 00:04:06,391
+Every decision can be inspected,
+from features to blocking to the final match.
+
+51
+00:04:06,671 --> 00:04:12,251
+Geometry finds the anchors, alignment fixes
+the rest, and it all runs live in your browser.

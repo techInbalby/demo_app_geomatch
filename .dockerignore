@@ -63,3 +63,6 @@ uploads/*
 
 # older datasets kept on disk for reference, not baked into the image
 data/RawCitiesData/_previous_versions/
+
+# demo video and poster (README only)
+docs/

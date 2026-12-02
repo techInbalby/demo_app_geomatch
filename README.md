@@ -1,6 +1,14 @@
-# Geospatial Entity Resolution Demo
+# PDA Pipeline Demo
 
-Interactive web demo of a **coordinate-agnostic entity-resolution pipeline for 3D city models**. It matches buildings between two CityJSON datasets using only their 3D geometry (no shared identifiers, no shared coordinates), then recovers the spatial alignment from the confident matches. The pipeline runs **live** on the server; every UI step triggers a Celery task.
+Interactive web demo for **post-disaster assessment (PDA)**: a **coordinate-agnostic entity-resolution pipeline for 3D city models**. It matches buildings between two CityJSON datasets using only their 3D geometry (no shared identifiers, no shared coordinates), then recovers the spatial alignment from the confident matches. The pipeline runs **live** on the server; every UI step triggers a Celery task.
+
+**Live demo:** https://geomatch-pdm.dds.technion.ac.il/demo
+
+### Demo video (4 min)
+
+[![Demo video: same city, no coordinates](docs/demo_video_poster.png)](docs/demo_video.mp4)
+
+Click the picture to play `docs/demo_video.mp4` (English narration; subtitles are burned in, a separate copy is in `docs/demo_video.srt`). The damage in the demo is simulated, so precision and recall are exact; they are the numbers of this scenario, not a general benchmark.
 
 ![stack: Flask · Celery · Redis · CesiumJS · Three.js](https://img.shields.io/badge/stack-Flask%20%C2%B7%20Celery%20%C2%B7%20Redis%20%C2%B7%20CesiumJS%20%C2%B7%20Three.js-blue)
 
@@ -113,7 +121,7 @@ scripts/run-tests.sh -m integration   # full pipeline end to end
 scripts/run-ui-tests.sh -v            # Playwright UI tests (demo must be running)
 ```
 
-See `tests/README.md`. Some tests pin the default Hague input file names and fail on other inputs by design.
+`scripts/run-tests.sh` derives the docker image and network names from the checkout directory (override with `COMPOSE_PROJECT_NAME`, `TEST_IMAGE`, `TEST_NETWORK`). `docker-compose.yml` references a git-ignored `.env`; create an empty one (`touch .env`) on a fresh checkout or CI runner. See `tests/README.md`. Some tests pin the default Hague input file names and fail on other inputs by design.
 
 ## License and attribution
 

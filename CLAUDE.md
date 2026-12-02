@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Flask web app that runs a coordinate-agnostic **entity-resolution inference pipeline live** end-to-end on two locked CityJSON inputs (Source A = candidates, Source B = index), with each UI step driving a Celery task that produces the next pipeline artifact. Step 4 ("Spatial alignment") is a single **Run Alignment** click: RANSAC rigid transform from high-confidence matches, spatial re-matching, then the candidate layer is recoloured and a results card is shown (precision / recall / F1 tiles, then grouped rows: Data = index buildings + candidates, Matches = true / false / missed + collapsed rows, Alignment = mean residual, anchors, cutoff). (Older docs/code comments mention four sub-stages 4a–4d; the UI no longer has them, only the `/api/alignment/buildings/colors?stage=4a..4d` route still exists.)
+Flask web app that runs a coordinate-agnostic **entity-resolution inference pipeline live** end-to-end on two locked CityJSON inputs (Source A = candidates, Source B = index), with each UI step driving a Celery task that produces the next pipeline artifact. Step 4 ("Spatial alignment") is a single **Run Alignment** click: RANSAC rigid transform from high-confidence matches, spatial re-matching, then the candidate layer is recoloured and a results card is shown (precision / recall / F1 tiles, then grouped rows: Data = index buildings + candidates, Matches = true / false / missed + merged matches (candidates matched to two or more index buildings), Alignment = mean residual, anchors, cutoff). (Older docs/code comments mention four sub-stages 4a–4d; the UI no longer has them, only the `/api/alignment/buildings/colors?stage=4a..4d` route still exists.)
 
 The frontend uses CesiumJS (main 3D viewer) and Three.js (side-by-side building comparison), loaded via CDN — there is no JS build pipeline.
 
@@ -116,6 +116,10 @@ This IS the demo now: it runs on a pre-built synthetic earthquake benchmark (ref
 ## Phone UI
 
 `static/js/mobile-viewer-tools.js` adds, in the header of the slide-up "3D Viewer" panel: **Run all** (clicks Steps 1-4 one after another) and **Layers** (load/unload + the transparency toggle for each layer). The progress pill (`#loading-overlay`) is a small non-blocking capsule over the map. "Show Matches on Map" re-opens the map panel on phones. CSS is at the end of `static/css/demo.css`.
+
+## Demo video
+
+`docs/demo_video.mp4` (+ `.srt`, `demo_video_poster.png`) is the ICDE demo video, linked from `README.md`. It is a binary snapshot: after UI changes (headings, results-card labels) it can go stale and must be re-recorded. The build tooling (ffmpeg, Whisper, Playwright scripts) is not in this repo.
 
 ## Deploy
 
