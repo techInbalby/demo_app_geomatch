@@ -6,9 +6,9 @@ Interactive web demo for **post-disaster assessment (PDA)**: a **coordinate-agno
 
 ### Demo video (4 min)
 
-[![Demo video: same city, no coordinates](docs/demo_video_poster.png)](https://github.com/techInbalby/demo_app_geomatch/raw/main/docs/demo_video.mp4)
+[![Demo video: same city, no coordinates](docs/demo_video_poster.png)](https://youtu.be/6bml4MmfmDI)
 
-Click the picture to open `docs/demo_video.mp4` (GitHub shows no inline player for files this size; the browser plays or downloads it) (English narration; subtitles are burned in, a separate copy is in `docs/demo_video.srt`). The damage in the demo is simulated, so precision and recall are exact; they are the numbers of this scenario, not a general benchmark.
+Click the picture to watch it on YouTube (https://youtu.be/6bml4MmfmDI). The same file is in the repo as [`docs/demo_video.mp4`](https://github.com/techInbalby/demo_app_geomatch/raw/main/docs/demo_video.mp4), with subtitles in `docs/demo_video.srt` (they are also burned into the video). English narration. The damage in the demo is simulated, so precision and recall are exact; they are the numbers of this scenario, not a general benchmark.
 
 ![stack: Flask · Celery · Redis · CesiumJS · Three.js](https://img.shields.io/badge/stack-Flask%20%C2%B7%20Celery%20%C2%B7%20Redis%20%C2%B7%20CesiumJS%20%C2%B7%20Three.js-blue)
 
