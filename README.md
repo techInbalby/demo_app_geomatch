@@ -6,7 +6,7 @@ Interactive web demo for **post-disaster assessment (PDA)**: a **coordinate-agno
 
 ### Demo video (4 min)
 
-[![Demo video: same city, no coordinates](docs/demo_video_poster.png)](https://youtu.be/6bml4MmfmDI)
+<a href="https://youtu.be/6bml4MmfmDI"><img src="docs/demo_video_poster.png" alt="Watch the demo video on YouTube" width="480"></a>
 
 Click the picture to watch it on YouTube (https://youtu.be/6bml4MmfmDI). The same file is in the repo as [`docs/demo_video.mp4`](https://github.com/techInbalby/demo_app_geomatch/raw/main/docs/demo_video.mp4), with subtitles in `docs/demo_video.srt` (they are also burned into the video). English narration. The damage in the demo is simulated, so precision and recall are exact; they are the numbers of this scenario, not a general benchmark.
 
